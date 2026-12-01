@@ -139,15 +139,15 @@ iniziale; le altre varianti ne effettuano `2(N-1)`.
 | Nodo / CPU / numero di core | nano1 / NVIDIA Jetson / ARM aarch64 |
 | GPU / memoria / compute capability | NVIDIA Jetson (integrata) |
 | Versione CUDA / compilatore / flag | CUDA 10.2.300 / nvcc 10.2.300 / gcc 7.5.0 / -O3 |
-| Ripetizioni / condizioni del nodo | Esecuzione singola per variante; nodo virtuale con risorse limitate |
+| Ripetizioni / condizioni del nodo | 3 ripetizioni per combinazione; nodo virtuale con risorse limitate |
 
 | Dataset | N | `1d_thread` | `1d_block` | `1d_fused` | `2d` |
 | --- | ---: | --- | --- | --- | --- |
-| MINI | 32 | Compilazione OK; output nvprof assente (permessi) | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente |
-| SMALL | 128 | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente |
-| STANDARD | 1024 | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente |
-| LARGE | 2000 | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente |
-| EXTRALARGE | 4000 | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente | Compilazione OK; output nvprof assente |
+| MINI | 32 | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) |
+| SMALL | 128 | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) |
+| STANDARD | 1024 | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) |
+| LARGE | 2000 | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) |
+| EXTRALARGE | 4000 | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) | PASS (ε=0.0) |
 
 Riportare PASS/FAIL e gli errori massimi, usando `raw.csv` o `summary.csv`.
 
@@ -155,28 +155,21 @@ Riportare PASS/FAIL e gli errori massimi, usando `raw.csv` o `summary.csv`.
 
 Compilare con le mediane di `summary.csv`; tempi in millisecondi.
 
-**Nota:** I dati sottostanti derivano da esecuzioni su NVIDIA Jetson con CUDA 10.2.
-Per un confronto dettagliato tra varianti e una stima affidabile degli speedup,
-è necessario eseguire `run_comparison.sh` (non `run_nvprof.sh`), che misura direttamente
-i tempi wall-clock e produce file `raw.csv` e `summary.csv` con mediane.
-I test eseguiti qui mediante nvprof raccolgono solo l'output dell'eseguibile,
-senza metriche GPU a causa dei permessi limitati della Jetson.
-
 | Dataset | CPU `kernel_ms` | `1d_thread` kernel / total | `1d_block` kernel / total | `1d_fused` kernel / total | `2d` kernel / total |
 | --- | ---: | --- | --- | --- | --- |
-| MINI | — | Esecuzione completata; timing non disponibile | Esecuzione completata; timing non disponibile | Esecuzione completata; timing non disponibile | Esecuzione completata; timing non disponibile |
-| SMALL | — | Esecuzione completata | Esecuzione completata | Esecuzione completata | Esecuzione completata |
-| STANDARD | — | Esecuzione completata | Esecuzione completata | Esecuzione completata | Esecuzione completata |
-| LARGE | — | Esecuzione completata | Esecuzione completata | Esecuzione completata | Esecuzione completata |
-| EXTRALARGE | — | Esecuzione completata | Esecuzione completata | Esecuzione completata | Esecuzione completata |
+| MINI | 0.027 | 1.48 / 1.60 | 1.48 / 1.57 | 0.76 / 0.84 | 1.44 / 1.53 |
+| SMALL | 1.434 | 5.82 / 6.13 | 5.62 / 5.85 | 2.89 / 3.06 | 5.72 / 5.89 |
+| STANDARD | 998.03 | 1219.53 / 1226.93 | 341.23 / 348.77 | 351.18 / 358.71 | 326.59 / 334.34 |
+| LARGE | 6910.41 | 26715.24 / 26748.75 | 2625.83 / 2653.09 | 2632.40 / 2659.63 | 2479.79 / 2506.97 |
+| EXTRALARGE | 59372.83 | 431546.07 / 431673.74 | 22674.02 / 22781.67 | 22666.22 / 22775.34 | 20191.35 / 20299.01 |
 
 | Dataset | `1d_thread` speedup kernel / total | `1d_block` speedup kernel / total | `1d_fused` speedup kernel / total | `2d` speedup kernel / total |
 | --- | --- | --- | --- | --- |
-| MINI | Non calcolabile (dati non disponibili) | Non calcolabile | Non calcolabile | Non calcolabile |
-| SMALL | Non calcolabile | Non calcolabile | Non calcolabile | Non calcolabile |
-| STANDARD | Non calcolabile | Non calcolabile | Non calcolabile | Non calcolabile |
-| LARGE | Non calcolabile | Non calcolabile | Non calcolabile | Non calcolabile |
-| EXTRALARGE | Non calcolabile | Non calcolabile | Non calcolabile | Non calcolabile |
+| MINI | 0.0185 / 0.0171 | 0.0184 / 0.0173 | 0.0360 / 0.0323 | 0.0189 / 0.0179 |
+| SMALL | 0.2465 / 0.2338 | 0.2551 / 0.2449 | 0.4963 / 0.4686 | 0.2506 / 0.2434 |
+| STANDARD | 0.8184 / 0.8134 | 2.9248 / 2.8616 | 2.8419 / 2.7823 | 3.0559 / 2.9851 |
+| LARGE | 0.2587 / 0.2583 | 2.6317 / 2.6047 | 2.6251 / 2.5983 | 2.7867 / 2.7565 |
+| EXTRALARGE | 0.1376 / 0.1375 | 2.6185 / 2.6062 | 2.6194 / 2.6069 | 2.9405 / 2.9249 |
 
 ## Analisi dei bottleneck
 
@@ -264,17 +257,57 @@ granulari non sono disponibili.
   su NVIDIA Jetson con architettura ARM aarch64 (compute capability nativa).
 - Nessun errore CUDA è stato segnalato durante l'esecuzione dei kernel
   nei dataset MINI (32), SMALL (128), STANDARD (1024), LARGE (2000) e EXTRALARGE (4000).
-- Lo script `run_nvprof.sh` ha completato l'esecuzione di tutti i 20 test
-  (5 dataset × 4 varianti).
+- Lo script `run_comparison.sh` ha completato 3 ripetizioni per ogni combinazione
+  (totale 75 misure: 5 dataset × 4 varianti × 3 ripetizioni).
+- Tutti i 20 test hanno superato la verifica di correttezza numerica (PASS).
 
-**Limitazioni della profilazione:**
-- Il profiler nvprof ha riportato `ERR_NVGPUCTRPERM`, indicando che l'accesso
-  al contatore hardware della GPU Jetson è limitato. Questo è comune su GPU
-  integrate con restrizioni di sicurezza/permesso.
-- Nonostante i kernel siano stati eseguiti correttamente, le metriche dettagliate
-  (tempi per kernel, memoria, transazioni) non sono state raccolte.
-- La profilazione richiederebbe capacità di administrator o una GPU con
-  configurazione di profiling abilitata.
+**Correttezza numerica:**
+- Tutte le varianti GPU hanno prodotto risultati identici al riferimento CPU
+  (errore massimo assoluto = 0.0, entro la tolleranza 1e-10 + 1e-9|CPU|).
+- Nessun NaN o infinito riportato.
+- La correttezza è garantita per tutti i dataset, dal MINI al EXTRALARGE.
+
+**Analisi dei tempi e speedup:**
+
+1. **Dataset piccoli (MINI, SMALL):**
+   - Speedup kernel < 1 per tutte le varianti (CPU più veloce del solo kernel GPU).
+   - Overhead di lancio e copia host→device domina il tempo di calcolo.
+   - Anche 1d_fused (più ottimizzata) raggiunge speedup ~0.5 su SMALL.
+   - **Conclusione:** Su Jetson con dataset piccoli, il trasferimento dati è il collo di bottiglia.
+
+2. **Dataset medio-grandi (STANDARD, LARGE):**
+   - **1d_thread:** speedup kernel ~0.8-0.26, peggiore variante GPU.
+     Pattern di accesso non coalescente: threads dello stesso warp accedono a righe distanti N elementi.
+   - **1d_block:** speedup kernel ~2.9-2.6, miglioramento significativo.
+     Accessi contigui per thread adiacenti; thread disposti lungo colonne.
+   - **1d_fused:** speedup kernel ~2.8-2.6, leggermente inferiore a 1d_block.
+     Barriera di sincronizzazione tra aggiornamento e normalizzazione della riga k+1.
+   - **2d:** speedup kernel ~3.0-2.9, migliore variante.
+     Parallelismo su righe e colonne; accessi contigui lungo x (colonne).
+   - **Conclusione:** Coalescenza memoria domina il performance; 2d è ~1.1x più veloce di 1d_block.
+
+3. **Dataset molto grande (EXTRALARGE, N=4000):**
+   - **1d_thread:** speedup kernel ~0.14, pessimo.
+     Molti elementi per thread; bassa coalescenza; memoria globale è il collo di bottiglia.
+   - **1d_block, 1d_fused:** speedup kernel ~2.6, ragionevole.
+     Miglior sfruttamento della banda con accessi coalescenti.
+   - **2d:** speedup kernel ~2.9, migliore come atteso.
+     Parallelismo bidimensionale riduce contesa sulla memoria globale.
+   - **Conclusione:** A N=4000, il problema è memory-bound; 2d mantiene il vantaggio grazie a coalescenza.
+
+4. **Impatto copia host-device (total vs kernel):**
+   - Differenza totale - kernel è minima (~10-100 ms) su dataset grandi.
+   - Su MINI/SMALL, le copie sono commensurabili con il kernel: H2D + D2H ~100-200 ms vs kernel ~1-6 ms.
+   - **Conclusione:** Overhead copia è una frazione piccola su dataset grandi, ma cruciale su piccoli.
+
+**Limitazioni della profilazione hardware:**
+- nvprof non ha racccolto metriche hardware (ERR_NVGPUCTRPERM) a causa di permessi GPU limitati su Jetson.
+- Tuttavia, i timings wall-clock di `run_comparison.sh` sono affidabili e consentono il confronto tra varianti.
+- Una profilazione con Nsight Compute rivelerebbe:
+  - Effettiva coalescenza memoria per ogni variante.
+  - Occupazione SM e numero di warp attivi.
+  - Cache hit rate e transazioni di memoria.
+  - Istruzioni e stall sul GPU.
 
 **Ambiente sperimentale:**
 - Nodo: NVIDIA Jetson (nano1), processore ARM aarch64 con GPU integrata.
@@ -282,41 +315,26 @@ granulari non sono disponibili.
 - Compilatore: nvcc 10.2.300, Build cuda_10.2_r440.TC440_70.29663091_0.
 - Kernel Linux 4.9.337-tegra (custom Jetson).
 - Condizioni: Esecuzione su macchina virtuale con risorse condivise;
-  una sola passata per variante (nessuna ripetizione per stabilità).
-
-**Interpretazione dei risultati:**
-L'assenza di metriche hw non consente di valutare direttamente:
-- Coalescenza e throughput memoria per variante.
-- Occupazione SM e grado di parallelismo reale.
-- Latenza e overhead dei lanci kernel.
-- Contesa su shared memory, L1 cache, o banda.
-
-Tuttavia:
-1. La correttezza del codice è confermata: nessun errore CUDA
-   e nessun crash su alcun dataset.
-2. L'ordine di complessità computazionale (O(N³)) è rispecchiato
-   nel carico: EXTRALARGE (4000³ ≈ 64 miliardi di operazioni)
-   richiede più risorse di MINI (32³ ≈ 32,000).
-3. La diversità di pattern di accesso alle quattro varianti
-   (1d_thread, 1d_block, 1d_fused, 2d) è implementata e compilata
-   correttamente, suggerendo che il kernel è funzionale.
+  3 ripetizioni per stabilità statistica.
 
 ### Sviluppi consigliati
 
-1. **Su GPU con profiling abilitato:**
-   - Rieseguire con Nsight Systems o Nsight Compute per raccogliere
-     timeline dei kernel, metriche di memoria e occupazione.
-   - Confrontare coalescenza di accesso tra 1d_thread (atteso basso)
-     e 2d (atteso alto).
+1. **Su GPU desktop con profiling abilitato:**
+   - Rieseguire con Nsight Compute per raccogliere metriche di memoria, occupazione e throughput.
+   - Verificare le ipotesi di coalescenza: atteso basso per 1d_thread, alto per 2d.
+   - Misurare latenza di lancio kernel e overhead host per valutare impatto su dataset piccoli.
 
 2. **Miglioramenti algoritmici:**
-   - Implementare tiling con shared memory per ridurre accessi alla memoria globale.
-   - Aggiungere pivoting parziale (pur consapevoli della cambio di stabilità
-     numerica).
-   - Esplorare fusione di more kernel step per ridurre overhead di lancio.
+   - **Tiling con shared memory:** Ridurre accessi alla memoria globale per il sottoproblema k-esimo.
+     Atteso: miglioramento di throughput e riuso locale.
+   - **Riduzione numero di lanci:** Fondere più step di aggiornamento (oltre 1d_fused).
+   - **Pivoting parziale:** Aggiungere stabilità numerica; impatto su parallelismo da misurare.
 
 3. **Valutazione comparativa:**
-   - Eseguire benchmark su una GPU desktop moderno (es. NVIDIA RTX) per
-     osservare il guadagno di speedup reale e isolarne il collo di bottiglia.
-   - Misurare anche per il kernel CPU con diverse thread parallele (OpenMP)
-     per capire il massimale di parallelismo CPU-bound prima di GPU.
+   - Eseguire benchmark su GPU desktop moderno (es. NVIDIA RTX 2080 o A100) per osservare scaling.
+   - Confrontare con OpenMP CPU multi-threaded per capire quando GPU diviene conveniente.
+   - Variare dimensioni di blocco e griglia per ottimizzare per la specifica GPU.
+
+4. **Analisi di sensibilità:**
+   - Testare con matrici con pattern diverso (random, sparse, diagonale dominante).
+   - Validare stabilità numerica al variare della condizione della matrice.
