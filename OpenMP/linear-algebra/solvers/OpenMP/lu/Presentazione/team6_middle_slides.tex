@@ -1,0 +1,221 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{microtype}
+
+\definecolor{navy}{HTML}{08091F}
+\definecolor{panel}{HTML}{151832}
+\definecolor{panelalt}{HTML}{1C2040}
+\definecolor{white}{HTML}{F7F8FC}
+\definecolor{muted}{HTML}{BEC4D9}
+\definecolor{cyan}{HTML}{55D6E8}
+\definecolor{coral}{HTML}{FF647C}
+\definecolor{mint}{HTML}{9DE3C3}
+\definecolor{lavender}{HTML}{B5A5FF}
+\definecolor{grid}{HTML}{3A4164}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\color{cyan}\raisebox{0.15ex}{\small$\blacktriangleright$}}
+\setbeamercolor{normal text}{fg=white,bg=navy}
+\setbeamercolor{background canvas}{bg=navy}
+\setbeamercolor{frametitle}{fg=white,bg=navy}
+\setbeamercolor{block title}{fg=white,bg=panelalt}
+\setbeamercolor{block body}{fg=white,bg=panel}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamersize{text margin left=0.55cm,text margin right=0.55cm}
+
+\setbeamertemplate{background canvas}{
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[navy] (current page.south west) rectangle (current page.north east);
+    \fill[cyan,opacity=.055] ([xshift=-1.5cm,yshift=-.4cm]current page.north east) circle (4.4cm);
+    \fill[coral,opacity=.035] ([xshift=.4cm,yshift=1.1cm]current page.south east) circle (3.4cm);
+    \draw[grid,opacity=.35,line width=.35pt]
+      ([xshift=.48cm,yshift=-.93cm]current page.north west) --
+      ([xshift=-.48cm,yshift=-.93cm]current page.north east);
+  \end{tikzpicture}
+}
+
+\setbeamertemplate{frametitle}{
+  \vspace{.16cm}
+  \insertframetitle
+  \vspace{.10cm}
+}
+\setbeamertemplate{footline}{
+  \leavevmode
+  \hbox{
+    \begin{beamercolorbox}[wd=.72\paperwidth,ht=2.7ex,dp=1.1ex,leftskip=.28cm]{normal text}
+      \color{muted}\scriptsize HPC \textbullet\ OpenMP \textbullet\ LU decomposition
+    \end{beamercolorbox}
+    \begin{beamercolorbox}[wd=.25\paperwidth,ht=2.7ex,dp=1.1ex,rightskip=.15cm]{normal text}
+      \color{cyan}\scriptsize TEAM 6 \hfill
+      \color{muted}\number\numexpr\insertframenumber+6\relax/21
+    \end{beamercolorbox}
+  }
+}
+
+\lstset{
+  language=C,
+  basicstyle=\ttfamily\scriptsize\color{white},
+  keywordstyle=\color{cyan}\bfseries,
+  commentstyle=\color{muted}\itshape,
+  showstringspaces=false,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  aboveskip=.15em,
+  belowskip=.15em,
+  xleftmargin=.15em,
+  frame=none
+}
+
+\newcommand{\eyebrow}[1]{%
+  {\color{cyan}\scriptsize\bfseries #1}\par\vspace{.08cm}}
+\newcommand{\smallmuted}[1]{{\color{muted}\small #1}}
+\newcommand{\metric}[2]{%
+  {\color{#1}\Large\bfseries #2}}
+\newcommand{\cardtitle}[2]{%
+  {\color{#1}\bfseries\small #2}\par\vspace{.08cm}}
+
+\begin{document}
+
+\begin{frame}[fragile]{From SIMD to data-friendly updates}
+  \eyebrow{OPTIMIZATION \quad / \quad 01}
+  {\smallmuted{The pivot loop stays sequential; independent columns and rows are parallelized.}}
+  \vspace{.12cm}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.59\textwidth}
+      \begin{beamercolorbox}[rounded=true,sep=.18cm,wd=\textwidth]{block body}
+        \cardtitle{cyan}{ONE TEAM, REUSED VALUES, CONTIGUOUS ACCESS}
+\begin{lstlisting}
+#pragma omp parallel
+for (int k = 0; k < n; ++k) {
+    double inv = 1.0 / A[k][k];
+    #pragma omp for simd schedule(static)
+    for (int j = k + 1; j < n; ++j) A[k][j] *= inv;
+
+    #pragma omp for schedule(static)
+    for (int i = k + 1; i < n; ++i) {
+        double aik = A[i][k];
+        double *restrict Ai = A[i];
+        const double *restrict Ak = A[k];
+        #pragma omp simd
+        for (int j = k + 1; j < n; ++j)
+            Ai[j] -= aik * Ak[j];
+    }
+}
+\end{lstlisting}
+      \end{beamercolorbox}
+    \end{column}
+    \begin{column}{.38\textwidth}
+      \begin{beamercolorbox}[rounded=true,sep=.2cm,wd=\textwidth]{block body}
+        \cardtitle{coral}{WHAT THE CHANGES TARGET}
+        \begin{itemize}
+          \item Reuse one pivot reciprocal instead of dividing every element.
+          \item Load $A[i][k]$ once per row.
+          \item Use row pointers and \texttt{restrict} to clarify non-aliasing.
+          \item Apply SIMD to contiguous columns; schedule rows with \texttt{static}.
+        \end{itemize}
+        \vspace{.12cm}
+        \smallmuted{The next pivot depends on the previous update, so the loop over $k$ remains sequential.}
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Results at $N=4000$: schedule choice barely matters}
+  \eyebrow{MEASURED PERFORMANCE \quad / \quad 02}
+  {\smallmuted{Median wall time from five native \texttt{perf} runs; lower is better.}}
+  \vspace{.18cm}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.62\textwidth}
+      \begin{beamercolorbox}[rounded=true,sep=.22cm,wd=\textwidth]{block body}
+        \centering
+        \begin{tikzpicture}[x=.11cm,y=.48cm]
+          \foreach \x/\lab in {0/0,20/20,40/40,60/60} {
+            \draw[grid] (\x,0) -- (\x,5.4);
+            \node[font=\scriptsize,text=muted,anchor=north] at (\x,-.12) {\lab s};
+          }
+          \node[font=\scriptsize\bfseries,text=cyan,anchor=east] at (-1,4.85) {4 threads};
+          \node[font=\scriptsize\bfseries,text=coral,anchor=east] at (-1,2.2) {8 threads};
+          \node[font=\tiny,text=muted,anchor=east] at (-1.1,4.35) {SIMD};
+          \draw[fill=coral!80,draw=none,rounded corners=1pt] (0,4.2) rectangle (54.055,4.5);
+          \node[font=\scriptsize\bfseries,text=white,anchor=west] at (55,4.35) {54.1 s};
+          \node[font=\tiny,text=muted,anchor=east] at (-1.1,3.5) {static};
+          \draw[fill=cyan!80,draw=none,rounded corners=1pt] (0,3.35) rectangle (38.566,3.65);
+          \node[font=\scriptsize\bfseries,text=white,anchor=west] at (40,3.5) {38.6 s};
+          \node[font=\tiny,text=muted,anchor=east] at (-1.1,2.65) {static,1};
+          \draw[fill=mint!80,draw=none,rounded corners=1pt] (0,2.5) rectangle (38.536,2.8);
+          \node[font=\scriptsize\bfseries,text=white,anchor=west] at (40,2.65) {38.5 s};
+          \node[font=\tiny,text=muted,anchor=east] at (-1.1,1.65) {SIMD};
+          \draw[fill=coral!80,draw=none,rounded corners=1pt] (0,1.5) rectangle (53.058,1.8);
+          \node[font=\scriptsize\bfseries,text=white,anchor=west] at (54,1.65) {53.1 s};
+          \node[font=\tiny,text=muted,anchor=east] at (-1.1,.8) {static};
+          \draw[fill=cyan!80,draw=none,rounded corners=1pt] (0,.65) rectangle (39.250,.95);
+          \node[font=\scriptsize\bfseries,text=white,anchor=west] at (40,.8) {39.3 s};
+          \node[font=\tiny,text=muted,anchor=east] at (-1.1,.3) {static,1};
+          \draw[fill=mint!80,draw=none,rounded corners=1pt] (0,.15) rectangle (39.188,.45);
+          \node[font=\scriptsize\bfseries,text=white,anchor=west] at (40,.3) {39.2 s};
+        \end{tikzpicture}
+      \end{beamercolorbox}
+    \end{column}
+    \begin{column}{.35\textwidth}
+      \begin{beamercolorbox}[rounded=true,sep=.2cm,wd=\textwidth]{block body}
+        \cardtitle{mint}{WHAT WE SEE}
+        \metric{mint}{1.40$\times$}\quad\small static vs. SIMD, 4 threads\\[.12cm]
+        \metric{mint}{1.35$\times$}\quad\small static vs. SIMD, 8 threads
+        \vspace{.18cm}
+
+        \cardtitle{coral}{BLOCKS VS. CYCLIC ROWS}
+        \smallmuted{\texttt{static} and \texttt{static,1} differ by less than 0.2\% at both thread counts.}
+        \vspace{.14cm}
+
+        \smallmuted{SIMD and static results are from separate measurement campaigns; compare cautiously.}
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Why fewer instructions do not guarantee more speed}
+  \eyebrow{BOTTLENECK \quad / \quad 03}
+  {\smallmuted{A measured bandwidth limit can leave little headroom for instruction-level tuning.}}
+  \vspace{.24cm}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.39\textwidth}
+      \begin{beamercolorbox}[rounded=true,sep=.28cm,wd=\textwidth,ht=4.1cm]{block body}
+        \centering
+        \cardtitle{coral}{ONE BOTTLENECK DATA POINT}
+        \vspace{.35cm}
+        \metric{coral}{91\%}
+        \vspace{.2cm}
+
+        \small of the measured 4-thread STREAM bandwidth ceiling\\[.12cm]
+        \smallmuted{LU v3, $N=1024$}
+      \end{beamercolorbox}
+    \end{column}
+    \begin{column}{.58\textwidth}
+      \begin{beamercolorbox}[rounded=true,sep=.28cm,wd=\textwidth,ht=4.1cm]{block body}
+        \cardtitle{cyan}{WHAT THIS MEANS}
+        \vspace{.12cm}
+        \begin{itemize}
+          \item The LU update already uses nearly all the sustainable memory bandwidth measured by STREAM.
+          \item Fewer instructions do not remove the matrix data that must be read and written.
+          \item So instruction-only optimizations have limited room to reduce runtime.
+        \end{itemize}
+        \vspace{.16cm}
+        \begin{beamercolorbox}[rounded=true,sep=.12cm,wd=\textwidth]{block title}
+          \centering\color{mint}\small\bfseries NEXT STEP: improve cache reuse with blocked LU
+        \end{beamercolorbox}
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+  \vspace{.12cm}
+  \centering\color{muted}\scriptsize Bandwidth-based indication; hardware memory-bound counters were unavailable.
+\end{frame}
+
+\end{document}
