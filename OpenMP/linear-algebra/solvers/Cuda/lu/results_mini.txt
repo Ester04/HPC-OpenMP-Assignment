@@ -1,0 +1,30 @@
+╔════════════════════════════════════════════════════════════╗
+║          LU Decomposition Profiling (N=32)                ║
+╚════════════════════════════════════════════════════════════╝
+
+Configuration:
+  Matrix size: 32 x 32 (0.01 MB per matrix)
+  Repetitions: 10
+  Device: NVIDIA Tegra X1
+
+Running 10 iterations...
+────────────────────────────────────────────────────────────
+Rep  1: H2D=0.088 ms, D2H=0.134 ms, Total=0.531 ms
+Rep  2: H2D=0.061 ms, D2H=0.086 ms, Total=0.224 ms
+Rep  3: H2D=0.057 ms, D2H=0.090 ms, Total=0.219 ms
+Rep  4: H2D=0.056 ms, D2H=0.061 ms, Total=0.188 ms
+Rep  5: H2D=0.056 ms, D2H=0.060 ms, Total=0.188 ms
+Rep  6: H2D=0.118 ms, D2H=0.063 ms, Total=0.255 ms
+Rep  7: H2D=0.057 ms, D2H=0.085 ms, Total=0.213 ms
+Rep  8: H2D=0.055 ms, D2H=0.060 ms, Total=0.187 ms
+Rep  9: H2D=0.055 ms, D2H=0.086 ms, Total=0.212 ms
+Rep 10: H2D=0.056 ms, D2H=0.061 ms, Total=0.189 ms
+────────────────────────────────────────────────────────────
+
+TIMING SUMMARY (averages over 10 runs):
+  Host→Device transfer: 0.066 ms (0.12 GB/s)
+  Device→Host transfer: 0.079 ms (0.10 GB/s)
+  Total time per run:   0.241 ms
+────────────────────────────────────────────────────────────
+
+✓ Profiling complete
