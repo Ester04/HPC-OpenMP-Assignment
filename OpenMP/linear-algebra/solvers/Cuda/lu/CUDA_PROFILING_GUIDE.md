@@ -27,42 +27,17 @@ Programma CUDA completo che:
 
 **Compilazione:**
 ```bash
+# Per un singolo dataset (es. STANDARD_DATASET con N=1024)
 nvcc -O3 -DSTANDARD_DATASET -I. -o timing_profiler timing_example.cu lu.c -lm
+
+# Oppure per dimensione specifica (es. N=2000)
+nvcc -O3 -DLARGE_DATASET -I. -o timing_profiler timing_example.cu lu.c -lm
 ```
 
 **Esecuzione:**
 ```bash
 ./timing_profiler 5    # 5 ripetizioni
 ```
-
-### 2. **`profile_all_datasets.sh`** - Automazione Completa
-Script bash che:
-- Compila `timing_example.cu` per tutti e 5 i dataset
-- Esegue profiling automaticamente
-- Raccoglie risultati in CSV
-- Genera statistiche e sommari
-
-**Uso:**
-```bash
-./profile_all_datasets.sh 10    # 10 ripetizioni per dataset
-```
-
-**Output:**
-```
-timing_results_YYYYMMDD_HHMMSS/
-├── all_timing_results.csv       # Master CSV
-├── timing_mini.txt
-├── timing_small.txt
-├── timing_standard.txt
-├── timing_large.txt
-└── timing_xlarge.txt
-```
-
-### 3. **Documentazione Completa**
-- `TIMING_EXAMPLE_USAGE.md` - Come usare il profiler singolo
-- `MEASUREMENTS_COMPARISON.md` - nvprof vs CUDA Events (cosa misuri e cosa no)
-- `PROFILE_ALL_DATASETS.md` - Automazione e analisi dei risultati
-- `TIMING_GUIDE.md` - Guida tecnica ai 3 metodi di timing
 
 ---
 
@@ -72,14 +47,28 @@ timing_results_YYYYMMDD_HHMMSS/
 # 1. Vai nella cartella
 cd ~/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu
 
-# 2. Esegui il profiler (automatico per tutti i dataset)
-./profile_all_datasets.sh 5
+# 2. Compila e esegui per tutti i dataset (5 dimensioni reali)
+for dataset_name in mini small standard large xlarge; do
+  case $dataset_name in
+    mini)      N=32;   FLAG="MINI_DATASET" ;;
+    small)     N=128;  FLAG="SMALL_DATASET" ;;
+    standard)  N=1024; FLAG="STANDARD_DATASET" ;;
+    large)     N=2000; FLAG="LARGE_DATASET" ;;
+    xlarge)    N=4000; FLAG="EXTRALARGE_DATASET" ;;
+  esac
+  
+  echo "Compiling $dataset_name (N=$N)..."
+  nvcc -O3 -D$FLAG -I. -o timing_$dataset_name timing_example.cu lu.c -lm
+  
+  echo "Running $dataset_name..."
+  ./timing_$dataset_name 10 > results_$dataset_name.txt
+done
 
 # 3. Consulta i risultati
-cat timing_results_*/all_timing_results.csv
+cat results_*.txt
 
-# 4. Bella visualizzazione con column
-column -t -s',' timing_results_*/all_timing_results.csv
+# 4. Estrai dati da un file specifico
+grep "^(1d_thread|1d_block|1d_fused|2d)" results_standard.txt
 ```
 
 **Output tipo:**
@@ -201,7 +190,7 @@ Se il report richiede questi, o risolvi i permessi Jetson, o esegui su GPU deskt
 
 ---
 
-## 📝 File Generati su Jetson
+## 📋 File Generati su Jetson
 
 ```
 OpenMP/linear-algebra/solvers/Cuda/lu/
@@ -210,13 +199,11 @@ OpenMP/linear-algebra/solvers/Cuda/lu/
 ├── timing_profiler_standard   # Compilato per N=1024
 ├── timing_profiler_large      # Compilato per N=2000
 ├── timing_profiler_xlarge     # Compilato per N=4000
-└── timing_results_YYYYMMDD_HHMMSS/
-    ├── all_timing_results.csv    # Master CSV con tutti i dati
-    ├── timing_mini.txt
-    ├── timing_small.txt
-    ├── timing_standard.txt
-    ├── timing_large.txt
-    └── timing_xlarge.txt
+├── results_mini.txt           # Output per N=32
+├── results_small.txt          # Output per N=128
+├── results_standard.txt       # Output per N=1024
+├── results_large.txt          # Output per N=2000
+└── results_xlarge.txt         # Output per N=4000
 ```
 
 ---

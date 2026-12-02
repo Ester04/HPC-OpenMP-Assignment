@@ -6,13 +6,11 @@
 📋 FILES YOU NEED
 
   timing_example.cu                    Main profiler (single dataset)
-  profile_all_datasets.sh              Automation script (all 5 datasets)
   
   CUDA_PROFILING_GUIDE.md              START HERE! Master guide
   TIMING_GUIDE.md                      Technical deep dive
   MEASUREMENTS_COMPARISON.md           nvprof vs CUDA Events
   TIMING_EXAMPLE_USAGE.md              Single profiler guide
-  PROFILE_ALL_DATASETS.md              Automation script guide
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -21,13 +19,24 @@
   1. SSH to Jetson (nodo1)
      $ ssh student@192.168.7.101
      
-  2. Run profiler
+  2. Run profiler for all datasets
      $ cd ~/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu
-     $ ./profile_all_datasets.sh 10
+     
+     for dataset_name in mini small standard large xlarge; do
+       case $dataset_name in
+         mini)      N=32;   FLAG="MINI_DATASET" ;;
+         small)     N=128;  FLAG="SMALL_DATASET" ;;
+         standard)  N=1024; FLAG="STANDARD_DATASET" ;;
+         large)     N=2000; FLAG="LARGE_DATASET" ;;
+         xlarge)    N=4000; FLAG="EXTRALARGE_DATASET" ;;
+       esac
+       
+       nvcc -O3 -D$FLAG -I. -o timing_$dataset_name timing_example.cu lu.c -lm
+       ./timing_$dataset_name 10 > results_$dataset_name.txt
+     done
      
   3. View results
-     $ cat timing_results_*/all_timing_results.csv
-     $ column -t -s',' timing_results_*/all_timing_results.csv
+     $ cat results_*.txt
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -63,15 +72,25 @@
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💻 MANUAL COMPILATION (if needed)
+💻 MANUAL COMPILATION (Simple loop for all datasets)
 
-  For single dataset:
-  $ nvcc -O3 -DSTANDARD_DATASET -I. -o timing_profiler timing_example.cu lu.c -lm
-  $ ./timing_profiler 5
+  $ for dataset_name in mini small standard large xlarge; do
+      case $dataset_name in
+        mini)      N=32;   FLAG="MINI_DATASET" ;;
+        small)     N=128;  FLAG="SMALL_DATASET" ;;
+        standard)  N=1024; FLAG="STANDARD_DATASET" ;;
+        large)     N=2000; FLAG="LARGE_DATASET" ;;
+        xlarge)    N=4000; FLAG="EXTRALARGE_DATASET" ;;
+      esac
+      
+      echo "Compiling $dataset_name (N=$N)..."
+      nvcc -O3 -D$FLAG -I. -o timing_$dataset_name timing_example.cu lu.c -lm
+      
+      echo "Running $dataset_name..."
+      ./timing_$dataset_name 10 > results_$dataset_name.txt
+    done
 
-  For specific N value:
-  $ nvcc -O3 -DN=2000 -I. -o timing_profiler timing_example.cu lu.c -lm
-  $ ./timing_profiler 5
+  $ cat results_*.txt
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
