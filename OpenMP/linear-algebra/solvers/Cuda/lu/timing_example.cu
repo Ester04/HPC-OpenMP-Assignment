@@ -23,10 +23,10 @@
 
 typedef double DATA_TYPE;
 
-/* Function prototypes from lu.c */
-extern void init_array(int n, DATA_TYPE A[n][n]);
-extern void print_array(int n, DATA_TYPE A[n][n]);
-extern void lu_cpu(int n, DATA_TYPE A[n][n]);
+/* Function prototypes from lu.c - use DATA_TYPE * for 2D arrays */
+extern void init_array(int n, DATA_TYPE *A);
+extern void print_array(int n, DATA_TYPE *A);
+extern void lu_cpu(int n, DATA_TYPE *A);
 
 /* Simple timer using CUDA events */
 static double time_cuda_ms(cudaEvent_t start, cudaEvent_t stop) {
@@ -86,7 +86,7 @@ int main(int argc, char *argv[]) {
     A_cpu_2d[i] = A_cpu + i * n;
   }
   
-  init_array(n, (DATA_TYPE (*)[n])A_host);
+  init_array(n, A_host);
   memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
 
   /* Create CUDA events for precise timing */
@@ -103,7 +103,7 @@ int main(int argc, char *argv[]) {
 
   for (int rep = 0; rep < reps; ++rep) {
     /* Initialize arrays for this run */
-    init_array(n, (DATA_TYPE (*)[n])A_host);
+    init_array(n, A_host);
     memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
 
     double rep_start = get_time_ms();
@@ -118,7 +118,7 @@ int main(int argc, char *argv[]) {
     h2d_time += h2d;
 
     /* CPU reference (for correctness verification) */
-    lu_cpu(n, (DATA_TYPE (*)[n])A_cpu);
+    lu_cpu(n, A_cpu);
 
     /* Device transfer back */
     CUDA_CHECK(cudaEventRecord(start_event, 0));
