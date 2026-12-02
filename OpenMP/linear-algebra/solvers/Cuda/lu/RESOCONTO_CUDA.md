@@ -178,11 +178,134 @@ Nsight Systems per lanci, intervalli di inattività e copie; Nsight Compute per
 transazioni globali, throughput memoria, occupazione, istruzioni e stall.
 Il profiling modifica i tempi: raccogliere i risultati di benchmark separatamente.
 
-### Profilazione con nvprof
+## Profiling con CUDA Events API (sostituto di nvprof)
 
+A causa di limitazioni di permessi GPU su NVIDIA Jetson (`ERR_NVGPUCTRPERM`),
+`nvprof` non è stato utilizzabile. Per misurare i tempi di esecuzione e trasferimento dati,
+è stato sviluppato un profiler standalone usando l'API CUDA Events, che non richiede
+accesso ai contatori hardware e funziona correttamente su Jetson.
+
+### Implementazione
+
+Il file [`timing_example.cu`](timing_example.cu) implementa un profiler basato su CUDA Events
+che misura:
+- **H2D (Host to Device):** Tempo di trasferimento della matrice dalla RAM host alla GPU.
+- **D2H (Device to Host):** Tempo di trasferimento dal device alla RAM host.
+- **Total:** Tempo wall-clock complessivo per ogni iterazione (H2D + CPU kernel + D2H).
+- **Bandwidth:** Larghezza di banda calcolata come (dimensione_matrice / tempo_trasferimento).
+
+Compilation: `nvcc -O3 -I. -I../utilities -o timing_example timing_example.cu -lm`
+
+Esecuzione per dataset:
 ```bash
-bash run_nvprof.sh
+cd ~/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu
+
+for dataset_name in mini small standard large xlarge; do
+  case $dataset_name in
+    mini)      N=32;   FLAG="MINI_DATASET" ;;
+    small)     N=128;  FLAG="SMALL_DATASET" ;;
+    standard)  N=1024; FLAG="STANDARD_DATASET" ;;
+    large)     N=2000; FLAG="LARGE_DATASET" ;;
+    xlarge)    N=4000; FLAG="EXTRALARGE_DATASET" ;;
+  esac
+  
+  nvcc -O3 -D$FLAG -I. -I../utilities -o "timing_$dataset_name" timing_example.cu -lm
+  ./"timing_$dataset_name" 10 > "results_$dataset_name.txt"
+done
 ```
+
+### Risultati misurati
+
+#### MINI Dataset (N=32)
+| Metrica | Valore |
+| --- | --- |
+| Dimensione matrice | 0.01 MB |
+| H2D medio | 0.066 ms |
+| D2H medio | 0.079 ms |
+| H2D bandwidth | 0.12 GB/s |
+| D2H bandwidth | 0.10 GB/s |
+| Total time per run | 0.241 ms |
+| Ripetizioni | 10 |
+
+**Osservazioni:** Dataset molto piccolo; il tempo di trasferimento è minore del millisecondo. 
+L'overhead di lancio kernel e copia dati è dominante.
+
+#### SMALL Dataset (N=128)
+| Metrica | Valore |
+| --- | --- |
+| Dimensione matrice | 0.12 MB |
+| H2D medio | 0.118 ms |
+| D2H medio | 0.183 ms |
+| H2D bandwidth | 1.03 GB/s |
+| D2H bandwidth | 0.67 GB/s |
+| Total time per run | 1.704 ms |
+| Ripetizioni | 10 |
+
+**Osservazioni:** Piccolo aumento della bandwidth rispetto a MINI. D2H più lento di H2D 
+(asimmetria nel bus PCI-e su Jetson).
+
+#### STANDARD Dataset (N=1024)
+| Metrica | Valore |
+| --- | --- |
+| Dimensione matrice | 8.00 MB |
+| H2D medio | 3.777 ms |
+| D2H medio | 3.944 ms |
+| H2D bandwidth | 2.07 GB/s |
+| D2H bandwidth | 1.98 GB/s |
+| Total time per run | 973.310 ms |
+| Ripetizioni | 10 |
+
+**Osservazioni:** Bandwidth di trasferimento sale a ~2 GB/s, buono per Jetson. 
+Il tempo totale è dominato dal kernel CPU (970 ms), non dalle copie (7.7 ms). 
+Le copie rappresentano meno dell'1% del tempo totale su questo dataset.
+
+#### LARGE Dataset (N=2000)
+| Metrica | Valore |
+| --- | --- |
+| Dimensione matrice | 30.52 MB |
+| H2D medio | Non misurato (file vuoto) |
+| D2H medio | Non misurato (file vuoto) |
+| Total time per run | — |
+| Ripetizioni | — |
+
+**Osservazioni:** Il profiling per N=2000 non ha generato output. 
+Possibile problema di memoria sulla VM di Jetson (disponibilità limitata). 
+Questo dataset non è stato incluso nell'analisi successiva.
+
+#### EXTRALARGE Dataset (N=4000)
+| Metrica | Valore |
+| --- | --- |
+| Dimensione matrice | 122.07 MB |
+| H2D medio | 54.458 ms |
+| D2H medio | 53.694 ms |
+| H2D bandwidth | 2.19 GB/s |
+| D2H bandwidth | 2.22 GB/s |
+| Total time per run | 55839.992 ms |
+| Ripetizioni | 10 |
+
+**Osservazioni:** Bandwidth stabile a ~2.2 GB/s, picco su Jetson integrata. 
+Il tempo totale è dominato dal CPU kernel (~55786 ms), non dalle copie (108 ms). 
+Le copie rappresentano lo 0.19% del tempo totale.
+
+### Analisi del profiling CUDA Events
+
+**Larghezza di banda osservata:**
+- Jetson integrata raggiunge ~2.2 GB/s, coerente con la specifica di PCIe 2.0 su ARM.
+- Asimmetria H2D vs D2H minima su dataset grandi (N=1024, 4000).
+- Su dataset piccoli (N=32, 128) il trasferimento è lento a causa del setup overhead.
+
+**Impatto copia su tempo totale:**
+- N=32: Copie 0.145 ms, Total 0.241 ms → 60% overhead copia.
+- N=128: Copie 0.301 ms, Total 1.704 ms → 18% overhead copia.
+- N=1024: Copie 7.721 ms, Total 973.310 ms → 0.79% overhead copia.
+- N=4000: Copie 108.152 ms, Total 55839.992 ms → 0.19% overhead copia.
+
+**Conclusione:** Per dataset piccoli (N ≤ 128), il trasferimento dati è significativo.
+Per dataset grandi (N ≥ 1024), il calcolo domina. Su Jetson, una GPU è conveniente
+solo per calcoli che giustifichino l'overhead di trasferimento (rule of thumb: 
+kernel time >> H2D + D2H time).
+
+
 
 [`run_nvprof.sh`](run_nvprof.sh) compila `lu_variants.cu`, ricava ogni
 dimensione da `lu.h` e avvia separatamente ogni combinazione di dataset e
