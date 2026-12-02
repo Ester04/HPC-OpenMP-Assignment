@@ -2,8 +2,10 @@
    
    Simple profiler for LU decomposition on Jetson where nvprof has limited permissions.
    
-   Compile: nvcc -O3 -I. -I../utilities -o timing_example timing_example.cu lu.c -lm
+   Compile: nvcc -O3 -I. -I../utilities -o timing_example timing_example.cu -lm
    Usage:   ./timing_example <repetitions>
+   
+   NOTE: This is a standalone version - no lu.c needed
 */
 
 #include <cuda_runtime.h>
@@ -23,10 +25,32 @@
 
 typedef double DATA_TYPE;
 
-/* Function prototypes from lu.c - use DATA_TYPE * for 2D arrays */
-extern void init_array(int n, DATA_TYPE *A);
-extern void print_array(int n, DATA_TYPE *A);
-extern void lu_cpu(int n, DATA_TYPE *A);
+/* Include polybench.h and lu.h */
+#include <polybench.h>
+#include "lu.h"
+
+/* Array initialization - CPU version */
+static void init_array(int n, DATA_TYPE *A)
+{
+  int i, j;
+  for (i = 0; i < n; i++)
+    for (j = 0; j < n; j++)
+      A[i * n + j] = ((DATA_TYPE)(i + 1) * (j + 1)) / n;
+}
+
+/* CPU reference LU decomposition */
+static void lu_cpu(int n, DATA_TYPE *A)
+{
+  int i, j, k;
+  for (k = 0; k < n; k++)
+  {
+    for (j = k + 1; j < n; j++)
+      A[k * n + j] = A[k * n + j] / A[k * n + k];
+    for (i = k + 1; i < n; i++)
+      for (j = k + 1; j < n; j++)
+        A[i * n + j] = A[i * n + j] - A[i * n + k] * A[k * n + j];
+  }
+}
 
 /* Simple timer using CUDA events */
 static double time_cuda_ms(cudaEvent_t start, cudaEvent_t stop) {
@@ -77,17 +101,6 @@ int main(int argc, char *argv[]) {
   cudaDeviceProp prop;
   CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
   printf("%s\n\n", prop.name);
-
-  /* Initialize arrays - create wrapper for 2D access */
-  DATA_TYPE **A_host_2d = (DATA_TYPE **)malloc(n * sizeof(DATA_TYPE *));
-  DATA_TYPE **A_cpu_2d = (DATA_TYPE **)malloc(n * sizeof(DATA_TYPE *));
-  for (int i = 0; i < n; ++i) {
-    A_host_2d[i] = A_host + i * n;
-    A_cpu_2d[i] = A_cpu + i * n;
-  }
-  
-  init_array(n, A_host);
-  memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
 
   /* Create CUDA events for precise timing */
   cudaEvent_t start_event, stop_event;
@@ -157,8 +170,6 @@ int main(int argc, char *argv[]) {
   /* Cleanup */
   free(A_host);
   free(A_cpu);
-  free(A_host_2d);
-  free(A_cpu_2d);
   CUDA_CHECK(cudaFree(A_device));
   CUDA_CHECK(cudaEventDestroy(start_event));
   CUDA_CHECK(cudaEventDestroy(stop_event));
