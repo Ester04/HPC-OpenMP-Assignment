@@ -14,6 +14,59 @@
    
    Usage: ./timing_profiler <repetitions>
             (N viene selezionato da lu.h come in compare_lu.cu)
+
+cd ~/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu
+
+for dataset_name in mini small standard large xlarge; do
+  case $dataset_name in
+    mini)      N=32;   FLAG="MINI_DATASET" ;;
+    small)     N=128;  FLAG="SMALL_DATASET" ;;
+    standard)  N=1024; FLAG="STANDARD_DATASET" ;;
+    large)     N=2000; FLAG="LARGE_DATASET" ;;
+    xlarge)    N=4000; FLAG="EXTRALARGE_DATASET" ;;
+  esac
+  
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  echo "Profiling: $dataset_name (N=$N)"
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  
+  binary="timing_$dataset_name"
+  
+  echo "Compiling..."
+  if ! nvcc -O3 -D$FLAG -I. -o "$binary" timing_example.cu lu.c -lm 2>&1; then
+    echo "ERROR: Compilation failed for $dataset_name"
+    exit 1
+  fi
+  echo "✓ Compilation successful"
+  
+  echo "Running 10 repetitions..."
+  if ! ./"$binary" 10 > "results_$dataset_name.txt" 2>&1; then
+    echo "ERROR: Execution failed for $dataset_name"
+    exit 1
+  fi
+  echo "✓ Execution successful"
+  echo ""
+done
+
+echo "======================================================================"
+echo "✓ All profiling completed!"
+echo "======================================================================"
+echo ""
+echo "View results:"
+echo "  cat results_*.txt"
+
+------------ NVCC
+# Vedi i moduli disponibili
+module avail
+  
+# Cerca CUDA
+module avail | grep -i cuda
+
+# Carica CUDA (es.)
+module load cuda
+# oppure
+module load cuda/11.8
+# o il numero di versione disponibile
 */
 
 #include <cuda_runtime.h>
