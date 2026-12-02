@@ -52,8 +52,8 @@ int main(int argc, char *argv[]) {
 #endif
 
   /* Allocate host memory */
-  DATA_TYPE (*A_host)[n] = malloc(n * n * sizeof(DATA_TYPE));
-  DATA_TYPE (*A_cpu)[n] = malloc(n * n * sizeof(DATA_TYPE));
+  DATA_TYPE *A_host = (DATA_TYPE *)malloc(n * n * sizeof(DATA_TYPE));
+  DATA_TYPE *A_cpu = (DATA_TYPE *)malloc(n * n * sizeof(DATA_TYPE));
   
   if (!A_host || !A_cpu) {
     fprintf(stderr, "Failed to allocate host memory\n");
@@ -78,8 +78,15 @@ int main(int argc, char *argv[]) {
   CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
   printf("%s\n\n", prop.name);
 
-  /* Initialize arrays */
-  init_array(n, A_host);
+  /* Initialize arrays - create wrapper for 2D access */
+  DATA_TYPE **A_host_2d = (DATA_TYPE **)malloc(n * sizeof(DATA_TYPE *));
+  DATA_TYPE **A_cpu_2d = (DATA_TYPE **)malloc(n * sizeof(DATA_TYPE *));
+  for (int i = 0; i < n; ++i) {
+    A_host_2d[i] = A_host + i * n;
+    A_cpu_2d[i] = A_cpu + i * n;
+  }
+  
+  init_array(n, (DATA_TYPE (*)[n])A_host);
   memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
 
   /* Create CUDA events for precise timing */
@@ -89,7 +96,6 @@ int main(int argc, char *argv[]) {
 
   /* Timing measurements */
   double h2d_time = 0.0, d2h_time = 0.0;
-  double kernel_time = 0.0;
   double total_time = 0.0;
 
   printf("Running %d iterations...\n", reps);
@@ -97,7 +103,7 @@ int main(int argc, char *argv[]) {
 
   for (int rep = 0; rep < reps; ++rep) {
     /* Initialize arrays for this run */
-    init_array(n, A_host);
+    init_array(n, (DATA_TYPE (*)[n])A_host);
     memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
 
     double rep_start = get_time_ms();
@@ -112,10 +118,9 @@ int main(int argc, char *argv[]) {
     h2d_time += h2d;
 
     /* CPU reference (for correctness verification) */
-    lu_cpu(n, A_cpu);
+    lu_cpu(n, (DATA_TYPE (*)[n])A_cpu);
 
-    /* Device transfer back (we can't run GPU kernel without lu_variants,
-       so we just measure the transfer time as it would be) */
+    /* Device transfer back */
     CUDA_CHECK(cudaEventRecord(start_event, 0));
     CUDA_CHECK(cudaMemcpy(A_host, A_device, n * n * sizeof(DATA_TYPE),
                           cudaMemcpyDeviceToHost));
@@ -152,6 +157,8 @@ int main(int argc, char *argv[]) {
   /* Cleanup */
   free(A_host);
   free(A_cpu);
+  free(A_host_2d);
+  free(A_cpu_2d);
   CUDA_CHECK(cudaFree(A_device));
   CUDA_CHECK(cudaEventDestroy(start_event));
   CUDA_CHECK(cudaEventDestroy(stop_event));
