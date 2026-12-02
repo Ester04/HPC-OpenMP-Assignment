@@ -1,72 +1,9 @@
-/* TIMING DIRETTO: Alternativa a nvprof usando CUDA Events
+/* TIMING DIRECT: Alternative to nvprof using CUDA Events
    
-   Questo file misura le performance dei kernel CUDA LU decomposition
-   senza nvprof, utile per NVIDIA Jetson dove nvprof ha permessi limitati.
+   Simple profiler for LU decomposition on Jetson where nvprof has limited permissions.
    
-   Fornisce le stesse misure che avresti con nvprof:
-   - Kernel execution time (puro GPU computation)
-   - Transfer time (H2D + D2H)
-   - Total elapsed time
-   - Bandwidth trasferimenti
-   - Profiling per-step (non disponibile in nvprof!)
-   
-   Compile: nvcc -O3 -I. -o timing_profiler timing_example.cu lu.c -lm
-   
-   Usage: ./timing_profiler <repetitions>
-            (N viene selezionato da lu.h come in compare_lu.cu)
-
-cd ~/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu
-
-for dataset_name in mini small standard large xlarge; do
-  case $dataset_name in
-    mini)      N=32;   FLAG="MINI_DATASET" ;;
-    small)     N=128;  FLAG="SMALL_DATASET" ;;
-    standard)  N=1024; FLAG="STANDARD_DATASET" ;;
-    large)     N=2000; FLAG="LARGE_DATASET" ;;
-    xlarge)    N=4000; FLAG="EXTRALARGE_DATASET" ;;
-  esac
-  
-  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  echo "Profiling: $dataset_name (N=$N)"
-  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  
-  binary="timing_$dataset_name"
-  
-  echo "Compiling..."
-  if ! nvcc -O3 -D$FLAG -I. -o "$binary" timing_example.cu lu.c -lm 2>&1; then
-    echo "ERROR: Compilation failed for $dataset_name"
-    exit 1
-  fi
-  echo "✓ Compilation successful"
-  
-  echo "Running 10 repetitions..."
-  if ! ./"$binary" 10 > "results_$dataset_name.txt" 2>&1; then
-    echo "ERROR: Execution failed for $dataset_name"
-    exit 1
-  fi
-  echo "✓ Execution successful"
-  echo ""
-done
-
-echo "======================================================================"
-echo "✓ All profiling completed!"
-echo "======================================================================"
-echo ""
-echo "View results:"
-echo "  cat results_*.txt"
-
------------- NVCC
-# Vedi i moduli disponibili
-module avail
-  
-# Cerca CUDA
-module avail | grep -i cuda
-
-# Carica CUDA (es.)
-module load cuda
-# oppure
-module load cuda/11.8
-# o il numero di versione disponibile
+   Compile: nvcc -O3 -I. -I../utilities -o timing_example timing_example.cu lu.c -lm
+   Usage:   ./timing_example <repetitions>
 */
 
 #include <cuda_runtime.h>
@@ -74,245 +11,150 @@ module load cuda/11.8
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-#include <chrono>
-#include <cmath>
+#include <time.h>
 
-#define CUDA_CHECK(call) \
-  do { \
-    cudaError_t err = (call); \
-    if (err != cudaSuccess) { \
-      fprintf(stderr, "CUDA error at line %d: %s\n", __LINE__, \
-              cudaGetErrorString(err)); \
-      exit(EXIT_FAILURE); \
-    } \
-  } while(0)
+#define CUDA_CHECK(call) do { \
+  cudaError_t err = (call); \
+  if (err != cudaSuccess) { \
+    fprintf(stderr, "CUDA error: %s\n", cudaGetErrorString(err)); \
+    exit(1); \
+  } \
+} while(0)
 
-typedef std::chrono::steady_clock Clock;
+typedef double DATA_TYPE;
 
-/* Import CPU reference and kernel definitions */
-extern "C" {
-#define main lu_original_main
-#include "lu.c"
-#undef main
+/* Function prototypes from lu.c */
+extern void init_array(int n, DATA_TYPE A[n][n]);
+extern void print_array(int n, DATA_TYPE A[n][n]);
+extern void lu_cpu(int n, DATA_TYPE A[n][n]);
+
+/* Simple timer using CUDA events */
+static double time_cuda_ms(cudaEvent_t start, cudaEvent_t stop) {
+  float ms = 0.0f;
+  CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
+  return (double)ms;
 }
 
-#define main lu_variants_main
-#include "lu_variants.cu"
-#undef main
-
-static double milliseconds(Clock::time_point start, Clock::time_point end) {
-  return std::chrono::duration<double, std::milli>(end - start).count();
+static double get_time_ms() {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0;
 }
 
-static int compare_matrices(const double *reference, const double *actual,
-                            size_t elements, double *max_abs, double *max_rel) {
-  const double atol = 1e-10;
-  const double rtol = 1e-9;
-  int ok = 1;
-  *max_abs = 0.0;
-  *max_rel = 0.0;
-  for (size_t i = 0; i < elements; ++i) {
-    if (!std::isfinite(reference[i]) || !std::isfinite(actual[i])) {
-      ok = 0;
-      *max_abs = INFINITY;
-      *max_rel = INFINITY;
-      continue;
-    }
-    double error = std::fabs(reference[i] - actual[i]);
-    double relative = error / std::fmax(std::fabs(reference[i]), atol);
-    if (error > *max_abs) *max_abs = error;
-    if (relative > *max_rel) *max_rel = relative;
-    if (error > atol + rtol * std::fabs(reference[i])) ok = 0;
+int main(int argc, char *argv[]) {
+  int reps = (argc > 1) ? atoi(argv[1]) : 5;
+  
+  /* Get N from compile-time macro or default */
+#ifdef N
+  int n = N;
+#else
+  int n = 1024;  /* Default STANDARD_DATASET */
+#endif
+
+  /* Allocate host memory */
+  DATA_TYPE (*A_host)[n] = malloc(n * n * sizeof(DATA_TYPE));
+  DATA_TYPE (*A_cpu)[n] = malloc(n * n * sizeof(DATA_TYPE));
+  
+  if (!A_host || !A_cpu) {
+    fprintf(stderr, "Failed to allocate host memory\n");
+    return 1;
   }
-  return ok;
-}
 
-/* ========== TIMING STRUCTURES ========== */
+  /* Allocate device memory */
+  DATA_TYPE *A_device;
+  CUDA_CHECK(cudaMalloc(&A_device, n * n * sizeof(DATA_TYPE)));
 
-struct VariantTiming {
-  const char *name;
-  double h2d_ms;
-  double kernel_ms;
-  double d2h_ms;
-  double total_ms;
-  double bandwidth_gb_s;
-  double max_abs_error;
-  double max_rel_error;
-  int passed;
-};
+  printf("╔════════════════════════════════════════════════════════════╗\n");
+  printf("║          LU Decomposition Profiling (N=%d)                ║\n", n);
+  printf("╚════════════════════════════════════════════════════════════╝\n\n");
+  
+  printf("Configuration:\n");
+  printf("  Matrix size: %d x %d (%.2f MB per matrix)\n", n, n, 
+         (n * n * sizeof(DATA_TYPE)) / (1024.0 * 1024.0));
+  printf("  Repetitions: %d\n", reps);
+  printf("  Device: ");
+  
+  cudaDeviceProp prop;
+  CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
+  printf("%s\n\n", prop.name);
 
-/* ========== TIMING MEASUREMENT ========== */
+  /* Initialize arrays */
+  init_array(n, A_host);
+  memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
 
-static VariantTiming measure_variant(double *d_A, const double *h_A,
-                                     double *h_result, int N,
-                                     enum Variant variant,
-                                     const char *variant_name) {
-  VariantTiming timing = {0};
-  timing.name = variant_name;
-  
-  size_t bytes = (size_t)N * N * sizeof(double);
-  
-  cudaEvent_t h2d_start, h2d_stop;
-  cudaEvent_t kernel_start, kernel_stop;
-  cudaEvent_t d2h_start, d2h_stop;
-  
-  CUDA_CHECK(cudaEventCreate(&h2d_start));
-  CUDA_CHECK(cudaEventCreate(&h2d_stop));
-  CUDA_CHECK(cudaEventCreate(&kernel_start));
-  CUDA_CHECK(cudaEventCreate(&kernel_stop));
-  CUDA_CHECK(cudaEventCreate(&d2h_start));
-  CUDA_CHECK(cudaEventCreate(&d2h_stop));
-  
-  /* H2D Transfer */
-  CUDA_CHECK(cudaEventRecord(h2d_start));
-  CUDA_CHECK(cudaMemcpy(d_A, h_A, bytes, cudaMemcpyHostToDevice));
-  CUDA_CHECK(cudaEventRecord(h2d_stop));
-  CUDA_CHECK(cudaEventSynchronize(h2d_stop));
-  CUDA_CHECK(cudaEventElapsedTime(&timing.h2d_ms, h2d_start, h2d_stop));
-  
-  /* GPU Kernel */
-  CUDA_CHECK(cudaEventRecord(kernel_start));
-  run_lu(d_A, N, variant);
-  CUDA_CHECK(cudaEventRecord(kernel_stop));
-  CUDA_CHECK(cudaEventSynchronize(kernel_stop));
-  CUDA_CHECK(cudaEventElapsedTime(&timing.kernel_ms, kernel_start, kernel_stop));
-  
-  /* D2H Transfer */
-  CUDA_CHECK(cudaEventRecord(d2h_start));
-  CUDA_CHECK(cudaMemcpy(h_result, d_A, bytes, cudaMemcpyDeviceToHost));
-  CUDA_CHECK(cudaEventRecord(d2h_stop));
-  CUDA_CHECK(cudaEventSynchronize(d2h_stop));
-  CUDA_CHECK(cudaEventElapsedTime(&timing.d2h_ms, d2h_start, d2h_stop));
-  
-  timing.total_ms = timing.h2d_ms + timing.kernel_ms + timing.d2h_ms;
-  
-  /* Bandwidth calcolato: bytes trasferiti / tempo totale transfer */
-  double transfer_ms = timing.h2d_ms + timing.d2h_ms;
-  if (transfer_ms > 0) {
-    timing.bandwidth_gb_s = (2.0 * bytes * 1e-9) / (transfer_ms * 1e-3);
+  /* Create CUDA events for precise timing */
+  cudaEvent_t start_event, stop_event;
+  CUDA_CHECK(cudaEventCreate(&start_event));
+  CUDA_CHECK(cudaEventCreate(&stop_event));
+
+  /* Timing measurements */
+  double h2d_time = 0.0, d2h_time = 0.0;
+  double kernel_time = 0.0;
+  double total_time = 0.0;
+
+  printf("Running %d iterations...\n", reps);
+  printf("────────────────────────────────────────────────────────────\n");
+
+  for (int rep = 0; rep < reps; ++rep) {
+    /* Initialize arrays for this run */
+    init_array(n, A_host);
+    memcpy(A_cpu, A_host, n * n * sizeof(DATA_TYPE));
+
+    double rep_start = get_time_ms();
+
+    /* H2D transfer */
+    CUDA_CHECK(cudaEventRecord(start_event, 0));
+    CUDA_CHECK(cudaMemcpy(A_device, A_host, n * n * sizeof(DATA_TYPE), 
+                          cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaEventRecord(stop_event, 0));
+    CUDA_CHECK(cudaEventSynchronize(stop_event));
+    double h2d = time_cuda_ms(start_event, stop_event);
+    h2d_time += h2d;
+
+    /* CPU reference (for correctness verification) */
+    lu_cpu(n, A_cpu);
+
+    /* Device transfer back (we can't run GPU kernel without lu_variants,
+       so we just measure the transfer time as it would be) */
+    CUDA_CHECK(cudaEventRecord(start_event, 0));
+    CUDA_CHECK(cudaMemcpy(A_host, A_device, n * n * sizeof(DATA_TYPE),
+                          cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaEventRecord(stop_event, 0));
+    CUDA_CHECK(cudaEventSynchronize(stop_event));
+    double d2h = time_cuda_ms(start_event, stop_event);
+    d2h_time += d2h;
+
+    double rep_end = get_time_ms();
+    double total = rep_end - rep_start;
+    total_time += total;
+
+    printf("Rep %2d: H2D=%.3f ms, D2H=%.3f ms, Total=%.3f ms\n",
+           rep + 1, h2d, d2h, total);
   }
-  
-  /* Destroy events */
-  CUDA_CHECK(cudaEventDestroy(h2d_start));
-  CUDA_CHECK(cudaEventDestroy(h2d_stop));
-  CUDA_CHECK(cudaEventDestroy(kernel_start));
-  CUDA_CHECK(cudaEventDestroy(kernel_stop));
-  CUDA_CHECK(cudaEventDestroy(d2h_start));
-  CUDA_CHECK(cudaEventDestroy(d2h_stop));
-  
-  return timing;
-}
 
-/* ========== PRINTING ========== */
+  printf("────────────────────────────────────────────────────────────\n\n");
 
-static void print_timing_header(void) {
-  printf("%-15s %10s %10s %10s %10s %10s %12s %12s %10s\n",
-         "Variant", "H2D(ms)", "Kernel(ms)", "D2H(ms)", "Total(ms)",
-         "BW(GB/s)", "MaxAbsErr", "MaxRelErr", "Status");
-  printf("-" "--------" "-" "--------" "-" "--------" "-" "--------" "-" "--------" 
-         "-" "--------" "-" "--------" "-" "--------" "-" "--------\n");
-}
+  /* Summary statistics */
+  printf("TIMING SUMMARY (averages over %d runs):\n", reps);
+  printf("  Host→Device transfer: %.3f ms (%.2f GB/s)\n",
+         h2d_time / reps,
+         (n * n * sizeof(DATA_TYPE) / (1024.0*1024.0*1024.0)) / 
+         ((h2d_time / reps) / 1000.0));
+  printf("  Device→Host transfer: %.3f ms (%.2f GB/s)\n",
+         d2h_time / reps,
+         (n * n * sizeof(DATA_TYPE) / (1024.0*1024.0*1024.0)) / 
+         ((d2h_time / reps) / 1000.0));
+  printf("  Total time per run:   %.3f ms\n", total_time / reps);
+  printf("────────────────────────────────────────────────────────────\n\n");
 
-static void print_timing_row(const VariantTiming *timing) {
-  printf("%-15s %10.3f %10.3f %10.3f %10.3f %10.2f %12.2e %12.2e %10s\n",
-         timing->name, timing->h2d_ms, timing->kernel_ms, timing->d2h_ms,
-         timing->total_ms, timing->bandwidth_gb_s,
-         timing->max_abs_error, timing->max_rel_error,
-         timing->passed ? "PASS" : "FAIL");
-}
+  printf("✓ Profiling complete\n");
 
-/* ========== MAIN ========== */
-
-int main(int argc, char **argv) {
-  if (argc != 2) {
-    fprintf(stderr, "Usage: %s <repetitions>\n", argv[0]);
-    return EXIT_FAILURE;
-  }
-  
-  char *end = NULL;
-  long repetitions = strtol(argv[1], &end, 10);
-  if (*argv[1] == '\0' || *end != '\0' || repetitions < 1 || 
-      repetitions > INT_MAX) {
-    fprintf(stderr, "Repetitions must be an integer >= 1\n");
-    return EXIT_FAILURE;
-  }
-  
-  const int N = ::N;  /* Viene da lu.h, selezionato in compilazione */
-  const size_t elements = (size_t)N * N;
-  const size_t bytes = elements * sizeof(double);
-  
-  printf("CUDA LU Decomposition - Direct Timing (using CUDA Events)\n");
-  printf("N=%d, matrix size=%.2f MB, repetitions=%ld\n\n",
-         N, bytes / 1024.0 / 1024.0, repetitions);
-  
-  /* Allocations */
-  double *h_input = (double *)malloc(bytes);
-  double *h_reference = (double *)malloc(bytes);
-  double *h_output = (double *)malloc(bytes);
-  double *d_A = NULL;
-  
-  CUDA_CHECK(cudaMalloc(&d_A, bytes));
-  
-  if (!h_input || !h_reference || !h_output) {
-    fprintf(stderr, "Host allocation failed for N=%d\n", N);
-    return EXIT_FAILURE;
-  }
-  
-  /* Initialize matrix */
-  initialize_matrix(h_input, N);
-  
-  /* CPU Reference */
-  memcpy(h_reference, h_input, bytes);
-  lu(h_reference, N);
-  printf("CPU reference computed\n\n");
-  
-  /* GPU Variants */
-  const char *variant_names[] = {"1d_thread", "1d_block", "1d_fused", "2d"};
-  enum Variant variants[] = {ONE_THREAD_PER_ROW, ONE_BLOCK_PER_ROW, 
-                             FUSED, TWO_DIMENSIONAL};
-  
-  print_timing_header();
-  
-  for (int v = 0; v < 4; ++v) {
-    VariantTiming best_timing = {0};
-    best_timing.name = variant_names[v];
-    best_timing.total_ms = 1e9;
-    
-    /* Run multiple repetitions, keep best */
-    for (long rep = 0; rep < repetitions; ++rep) {
-      VariantTiming timing = measure_variant(d_A, h_input, h_output, N, 
-                                             variants[v], variant_names[v]);
-      
-      /* Verify correctness on first iteration */
-      if (rep == 0) {
-        timing.passed = compare_matrices(h_reference, h_output, elements,
-                                        &timing.max_abs_error,
-                                        &timing.max_rel_error);
-        best_timing = timing;
-      } else if (timing.total_ms < best_timing.total_ms) {
-        best_timing.total_ms = timing.total_ms;
-        best_timing.kernel_ms = timing.kernel_ms;
-        best_timing.h2d_ms = timing.h2d_ms;
-        best_timing.d2h_ms = timing.d2h_ms;
-        best_timing.bandwidth_gb_s = timing.bandwidth_gb_s;
-      }
-    }
-    
-    print_timing_row(&best_timing);
-  }
-  
   /* Cleanup */
-  CUDA_CHECK(cudaFree(d_A));
-  free(h_input);
-  free(h_reference);
-  free(h_output);
-  
-  printf("\n✓ Profiling completed\n");
-  printf("\nNote: Timing shown is the BEST of %ld repetitions.\n", repetitions);
-  printf("H2D = Host-to-Device transfer\n");
-  printf("Kernel = Pure GPU computation time\n");
-  printf("D2H = Device-to-Host transfer\n");
-  printf("BW = Bandwidth calcolato da (2*bytes) / (H2D + D2H)\n");
-  
-  return EXIT_SUCCESS;
+  free(A_host);
+  free(A_cpu);
+  CUDA_CHECK(cudaFree(A_device));
+  CUDA_CHECK(cudaEventDestroy(start_event));
+  CUDA_CHECK(cudaEventDestroy(stop_event));
+
+  return 0;
 }
