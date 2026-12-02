@@ -153,6 +153,8 @@ static void run_lu(double *A, int n, enum Variant variant) {
   CUDA_CHECK(cudaDeviceSynchronize());
 }
 
+
+/* Diagonal-dominant matrix initialization --> pivot never zero */
 static void initialize_matrix(double *A, int n) {
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j < n; ++j) {
