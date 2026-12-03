@@ -1,16 +1,39 @@
 #!/usr/bin/env bash
-# Run from any directory: bash run_comparison.sh [output_dir] [repetitions]
+# Run from any directory:
+# bash run_comparison.sh [output_dir] [repetitions] [large_block_x large_block_y]
 set -euo pipefail
+
+if (( $# > 4 || $# == 3 )); then
+  echo "Uso: $0 [output_dir] [repetitions] [large_block_x large_block_y]" >&2
+  exit 1
+fi
 
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
 output=${1:-"$dir/comparison_$(date +%Y%m%d_%H%M%S)"}
 reps=${2:-3}
+large_block_x=${3:-}
+large_block_y=${4:-}
 nvcc=${NVCC:-nvcc}
 cc=${CC:-cc}
 
+if [[ -n $large_block_x && -z $large_block_y ]] ||
+   [[ -z $large_block_x && -n $large_block_y ]]; then
+  echo "Specificare entrambe le dimensioni del blocco LARGE." >&2
+  exit 1
+fi
 if [[ ! $reps =~ ^[1-9][0-9]*$ ]] || (( ${#reps} > 9 )); then
   echo "Le ripetizioni devono essere un intero positivo (massimo 9 cifre)." >&2
   exit 1
+fi
+if [[ -n $large_block_x ]]; then
+  for dimension in "$large_block_x" "$large_block_y"; do
+    if [[ ! $dimension =~ ^[1-9][0-9]*$ ]] ||
+       (( ${#dimension} > 10 )) ||
+       (( 10#$dimension > 2147483647 )); then
+      echo "Le dimensioni del blocco LARGE devono essere interi positivi." >&2
+      exit 1
+    fi
+  done
 fi
 for tool in "$nvcc" "$cc" python3; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -36,6 +59,8 @@ output=$(cd -- "$output" && pwd)
     echo "nvidia-smi non disponibile; descrivere manualmente la GPU."
   fi
   printf 'Ripetizioni: %s\nCUDA_ARCH: %s\n' "$reps" "${CUDA_ARCH:-default nvcc}"
+  printf 'Blocco 2D LARGE: %s\n' \
+    "${large_block_x:-default (64x16)}${large_block_x:+x${large_block_y}}"
 } > "$output/environment.txt"
 
 arch_flags=()
@@ -50,7 +75,11 @@ for dataset in MINI SMALL STANDARD LARGE EXTRALARGE; do
   "$nvcc" -O3 -std=c++11 "${arch_flags[@]}" -I"$dir/../utilities" \
     "-D${dataset}_DATASET" "$dir/compare_lu.cu" "$output/polybench.o" \
     -o "$output/compare_$dataset"
-  if ! "$output/compare_$dataset" "$reps" >> "$output/raw.csv"; then
+  run_args=("$reps")
+  if [[ $dataset == LARGE && -n $large_block_x ]]; then
+    run_args+=("$large_block_x" "$large_block_y")
+  fi
+  if ! "$output/compare_$dataset" "${run_args[@]}" >> "$output/raw.csv"; then
     echo "Esecuzione o verifica fallita per $dataset; vedere raw.csv." >&2
     status=1
   fi

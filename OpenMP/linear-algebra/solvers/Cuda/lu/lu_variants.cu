@@ -2,6 +2,7 @@
  *
  * Compilazione: nvcc -O3 -o lu_variants lu_variants.cu
  * Uso:          ./lu_variants [N] [1d_thread|1d_block|1d_fused|2d]
+ *                             [BLOCK_X BLOCK_Y]
  */
 #include <cuda_runtime.h>
 
@@ -11,8 +12,13 @@
 #include <string.h>
 
 static const int THREADS = 256;
+#ifdef LARGE_DATASET
+static const int BLOCK_X = 64;
+static const int BLOCK_Y = 16;
+#else
 static const int BLOCK_X = 32;
 static const int BLOCK_Y = 8;
+#endif
 
 #define CUDA_CHECK(call)                                                        \
   do {                                                                          \
@@ -111,7 +117,27 @@ static int parse_variant(const char *name, enum Variant *variant) {
   return 1;
 }
 
-static void run_lu(double *A, int n, enum Variant variant) {
+static int parse_positive_int(const char *text, int *value) {
+  char *end = NULL;
+  long parsed = strtol(text, &end, 10);
+  if (*text == '\0' || *end != '\0' || parsed < 1 || parsed > INT_MAX) {
+    return 0;
+  }
+  *value = (int)parsed;
+  return 1;
+}
+
+static int valid_2d_block(int block_x, int block_y) {
+  cudaDeviceProp prop;
+  CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
+  return block_x > 0 && block_y > 0 &&
+         block_x <= prop.maxThreadsDim[0] &&
+         block_y <= prop.maxThreadsDim[1] &&
+         (long long)block_x * block_y <= prop.maxThreadsPerBlock;
+}
+
+static void run_lu(double *A, int n, enum Variant variant, int block_x,
+                   int block_y) {
   if (variant == FUSED) {
     int columns = n - 1;
     normalize_row<<<(columns + THREADS - 1) / THREADS, THREADS>>>(A, n, 0);
@@ -139,9 +165,9 @@ static void run_lu(double *A, int n, enum Variant variant) {
       update_and_normalize<<<remaining, THREADS>>>(A, pivot_row, n, k);
       break;
     case TWO_DIMENSIONAL: {
-      dim3 block(BLOCK_X, BLOCK_Y);
-      dim3 grid((remaining + BLOCK_X - 1) / BLOCK_X,
-                (remaining + BLOCK_Y - 1) / BLOCK_Y);
+      dim3 block(block_x, block_y);
+      dim3 grid((remaining + block_x - 1) / block_x,
+                (remaining + block_y - 1) / block_y);
       update_two_dimensional<<<grid, block>>>(A, pivot_row, n, k);
       break;
     }
@@ -166,10 +192,15 @@ static void initialize_matrix(double *A, int n) {
 int main(int argc, char **argv) {
   int n = 512;
   const char *variant_name = "1d_block";
+  int block_x = BLOCK_X;
+  int block_y = BLOCK_Y;
   enum Variant variant;
 
-  if (argc > 3) {
-    fprintf(stderr, "Usage: %s [N] [1d_thread|1d_block|1d_fused|2d]\n", argv[0]);
+  if (argc > 5 || argc == 4) {
+    fprintf(stderr,
+            "Usage: %s [N] [1d_thread|1d_block|1d_fused|2d] "
+            "[BLOCK_X BLOCK_Y]\n",
+            argv[0]);
     return EXIT_FAILURE;
   }
   if (argc > 1) {
@@ -184,8 +215,23 @@ int main(int argc, char **argv) {
   if (argc > 2) {
     variant_name = argv[2];
   }
+  if (argc > 3 &&
+      (!parse_positive_int(argv[3], &block_x) ||
+       !parse_positive_int(argv[4], &block_y))) {
+    fprintf(stderr, "Block dimensions must be positive integers\n");
+    return EXIT_FAILURE;
+  }
   if (!parse_variant(variant_name, &variant)) {
     fprintf(stderr, "Unknown variant: %s\n", variant_name);
+    return EXIT_FAILURE;
+  }
+  if (argc > 3 && variant != TWO_DIMENSIONAL) {
+    fprintf(stderr, "Block dimensions can only be set for the 2d variant\n");
+    return EXIT_FAILURE;
+  }
+  if (variant == TWO_DIMENSIONAL && !valid_2d_block(block_x, block_y)) {
+    fprintf(stderr, "Invalid 2D block dimensions: %d x %d\n", block_x,
+            block_y);
     return EXIT_FAILURE;
   }
 
@@ -206,7 +252,7 @@ int main(int argc, char **argv) {
   CUDA_CHECK(cudaMalloc((void **)&device_A, bytes));
   CUDA_CHECK(cudaMemcpy(device_A, host_A, bytes, cudaMemcpyHostToDevice));
 
-  run_lu(device_A, n, variant);
+  run_lu(device_A, n, variant, block_x, block_y);
   CUDA_CHECK(cudaMemcpy(host_A, device_A, bytes, cudaMemcpyDeviceToHost));
 
   printf("%s completed for N=%d (A[1][1]=%.6f)\n", variant_name, n, host_A[n + 1]);

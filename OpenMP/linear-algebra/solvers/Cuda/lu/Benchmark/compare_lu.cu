@@ -48,8 +48,8 @@ static int compare_matrices(const double *reference, const double *actual,
 }
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    fprintf(stderr, "Usage: %s repetitions\n", argv[0]);
+  if (argc != 2 && argc != 4) {
+    fprintf(stderr, "Usage: %s repetitions [block_x block_y]\n", argv[0]);
     return EXIT_FAILURE;
   }
   char *end = NULL;
@@ -57,6 +57,19 @@ int main(int argc, char **argv) {
   if (*argv[1] == '\0' || *end != '\0' || repetitions < 1 ||
       repetitions > INT_MAX) {
     fprintf(stderr, "Repetitions must be an integer >= 1\n");
+    return EXIT_FAILURE;
+  }
+  int block_x = BLOCK_X;
+  int block_y = BLOCK_Y;
+  if (argc == 4 &&
+      (!parse_positive_int(argv[2], &block_x) ||
+       !parse_positive_int(argv[3], &block_y))) {
+    fprintf(stderr, "Block dimensions must be positive integers\n");
+    return EXIT_FAILURE;
+  }
+  if (!valid_2d_block(block_x, block_y)) {
+    fprintf(stderr, "Invalid 2D block dimensions: %d x %d\n", block_x,
+            block_y);
     return EXIT_FAILURE;
   }
 
@@ -102,7 +115,7 @@ int main(int argc, char **argv) {
   for (int v = 0; v < 4; ++v) {
     /* Warm-up non misurato della variante; run_lu attende il completamento. */
     CUDA_CHECK(cudaMemcpy(device, input, bytes, cudaMemcpyHostToDevice));
-    run_lu(device, n, variants[v]);
+    run_lu(device, n, variants[v], block_x, block_y);
 
     for (int r = 1; r <= repetitions; ++r) {
       /* total_ms include entrambe le copie; kernel_ms include i lanci host
@@ -110,7 +123,7 @@ int main(int argc, char **argv) {
       Clock::time_point total_start = Clock::now();
       CUDA_CHECK(cudaMemcpy(device, input, bytes, cudaMemcpyHostToDevice));
       Clock::time_point kernel_start = Clock::now();
-      run_lu(device, n, variants[v]);
+      run_lu(device, n, variants[v], block_x, block_y);
       Clock::time_point kernel_end = Clock::now();
       CUDA_CHECK(cudaMemcpy(output, device, bytes, cudaMemcpyDeviceToHost));
       Clock::time_point total_end = Clock::now();
