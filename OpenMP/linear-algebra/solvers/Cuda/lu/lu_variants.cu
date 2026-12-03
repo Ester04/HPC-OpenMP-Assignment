@@ -12,13 +12,8 @@
 #include <string.h>
 
 static const int THREADS = 256;
-#ifdef LARGE_DATASET
-static const int BLOCK_X = 64;
-static const int BLOCK_Y = 16;
-#else
 static const int BLOCK_X = 32;
 static const int BLOCK_Y = 8;
-#endif
 
 #define CUDA_CHECK(call)                                                        \
   do {                                                                          \
