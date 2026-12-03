@@ -95,7 +95,7 @@ reps_for() {
 }
 
 append_report_rows() {
-  python3 - "$1" "$csv" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" <<'PY'
+  python3 - "$@" <<'PY'
 import csv
 import re
 import sys
@@ -180,7 +180,14 @@ run_profile() {
   if ! append_report_rows "$report" "$csv" "$dataset" "$n" "$variant" \
     "$block_x" "$block_y" "$repetition" "$rc" "$app_log"; then
     status=1
-    echo "Nessuna attivita' GPU valida nel report: $report" >&2
+    if grep -Eq 'No kernels were profiled|No API activities were profiled' \
+      "$report" 2>/dev/null; then
+      echo "nvprof non ha raccolto attivita' per questa esecuzione." >&2
+    else
+      echo "Nessuna attivita' GPU valida nel report: $report" >&2
+    fi
+    echo "Profilazione interrotta. Report: $report; log applicazione: $app_log" >&2
+    return 1
   fi
 }
 
