@@ -1,7 +1,11 @@
+ifndef CUDA_HOME
+CUDA_HOME:=/usr/local/cuda
+endif
+
 INCPATHS = -I$(UTIL_DIR)
 
 BENCHMARK = $(shell basename `pwd`)
-EXERCISE ?= $(BENCHMARK).c
+EXERCISE ?= $(BENCHMARK).cu
 EXE = $(BENCHMARK)_acc
 SRC = $(EXERCISE)
 HEADERS = $(BENCHMARK).h
@@ -11,13 +15,13 @@ SRC += $(UTIL_DIR)/polybench.c
 DEPS        := Makefile.dep
 DEP_FLAG    := -MM
 
-CC=gcc
+NVCC=$(CUDA_HOME)/bin/nvcc
 LD=ld
 OBJDUMP=objdump
 
-OPT=-O2 -g -fopenmp
+OPT=-O2 -g -lineinfo -Xcompiler -fopenmp -arch=sm_53
 CFLAGS=$(OPT) -I. $(EXT_CFLAGS)
-LDFLAGS=-lm $(EXT_LDFLAGS)
+LDFLAGS=-lm -lgomp $(EXT_LDFLAGS)
 
 .PHONY: all exe clean veryclean
 
@@ -25,11 +29,17 @@ all : exe
 
 exe : $(EXE)
 
-$(EXE) : $(SRC)
-	$(CC) $(CFLAGS) $(INCPATHS) $^ -o $@ $(LDFLAGS)
+# polybench.c is plain C: compile it with gcc, not nvcc (C++)
+POLY_OBJ = polybench.o
+
+$(POLY_OBJ) : $(UTIL_DIR)/polybench.c
+	gcc -O2 $(INCPATHS) $(EXT_CFLAGS) -c $< -o $@
+
+$(EXE) : $(EXERCISE) $(POLY_OBJ)
+	$(NVCC) $(CFLAGS) $(INCPATHS) $^ -o $@ $(LDFLAGS)
 
 clean :
-	-rm -vf -vf $(EXE) *~ 
+	-rm -vf $(EXE) $(POLY_OBJ) *~
 
 veryclean : clean
 	-rm -vf $(DEPS)
@@ -37,7 +47,12 @@ veryclean : clean
 run: $(EXE)
 	./$(EXE)
 
+NVPROF_FLAGS ?=
+
+profile: $(EXE)
+	sudo $(CUDA_HOME)/bin/nvprof $(NVPROF_FLAGS) ./$(EXE)
+
 $(DEPS): $(SRC) $(HEADERS)
-	$(CC) $(INCPATHS) $(DEP_FLAG) $(SRC) > $(DEPS)
+	$(NVCC) $(INCPATHS) -I. -x cu $(DEP_FLAG) $(SRC) > $(DEPS)
 
 -include $(DEPS)
