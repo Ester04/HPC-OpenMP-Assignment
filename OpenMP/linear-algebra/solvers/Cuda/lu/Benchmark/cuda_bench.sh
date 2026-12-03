@@ -16,6 +16,7 @@ requested_reps=${2:-}
 nvcc=${NVCC:-nvcc}
 nvprof=${NVPROF:-nvprof}
 cc=${CC:-cc}
+use_sudo=${USE_SUDO:-1}
 
 if [[ -n $requested_reps ]] &&
    { [[ ! $requested_reps =~ ^[1-9][0-9]*$ ]] ||
@@ -31,6 +32,7 @@ for tool in "$nvcc" "$nvprof" "$cc" python3 awk; do
     exit 1
   fi
 done
+nvprof=$(command -v "$nvprof")
 
 if [[ -e $output ]]; then
   echo "La directory di output esiste gia': $output" >&2
@@ -39,15 +41,23 @@ fi
 mkdir -p "$output"
 output=$(cd -- "$output" && pwd)
 
-profiler=("$nvprof")
-if [[ ${USE_SUDO:-0} == 1 ]]; then
-  if ! command -v sudo >/dev/null 2>&1; then
-    echo "USE_SUDO=1 ma sudo non e' disponibile." >&2
+case $use_sudo in
+  1)
+    if ! command -v sudo >/dev/null 2>&1; then
+      echo "USE_SUDO=1 ma sudo non e' disponibile (impostare USE_SUDO=0 per disattivarlo)." >&2
+      exit 1
+    fi
+    sudo -v
+    profiler=(sudo "$nvprof")
+    ;;
+  0)
+    profiler=("$nvprof")
+    ;;
+  *)
+    echo "USE_SUDO deve valere 0 oppure 1." >&2
     exit 1
-  fi
-  sudo -v
-  profiler=(sudo "$nvprof")
-fi
+    ;;
+esac
 
 {
   date
@@ -55,6 +65,7 @@ fi
   "$nvcc" --version
   "$nvprof" --version
   printf 'CUDA_ARCH: %s\n' "${CUDA_ARCH:-default nvcc}"
+  printf 'nvprof via sudo: %s\n' "$use_sudo"
   printf 'Ripetizioni: %s\n' "${requested_reps:-5 (3 per N >= 2000)}"
   printf 'Blocchi 2D: 16x16, 32x8, 32x16, 32x32, 64x16\n'
 } > "$output/environment.txt" 2>&1
@@ -154,6 +165,16 @@ run_profile() {
     rc=$?
     status=1
     echo "Profilazione fallita: $tag (vedere $app_log)." >&2
+  fi
+
+  if grep -q 'ERR_NVGPUCTRPERM' "$report" "$app_log" 2>/dev/null; then
+    if [[ $use_sudo == 1 ]]; then
+      echo "ERR_NVGPUCTRPERM anche con sudo: abilita l'accesso ai contatori GPU sul Jetson." >&2
+    else
+      echo "ERR_NVGPUCTRPERM: riprovare con USE_SUDO=1." >&2
+    fi
+    echo "Profilazione interrotta; nessuna attivita' GPU puo' essere riportata." >&2
+    return 1
   fi
 
   if ! append_report_rows "$report" "$csv" "$dataset" "$n" "$variant" \
