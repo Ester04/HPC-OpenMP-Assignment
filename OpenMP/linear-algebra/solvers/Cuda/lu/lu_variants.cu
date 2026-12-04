@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const int THREADS = 256;
+static const int THREADS = 512;
 static const int BLOCK_X = 32;
 static const int BLOCK_Y = 8;
 

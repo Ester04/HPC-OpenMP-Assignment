@@ -219,13 +219,13 @@ for dataset in "${datasets[@]}"; do
     done
   done
 
-  for index in "${!block_xs[@]}"; do
-    block_x=${block_xs[$index]}
-    block_y=${block_ys[$index]}
-    for ((repetition = 1; repetition <= reps; repetition++)); do
-      run_profile "$dataset" "$n" 2d "$block_x" "$block_y" "$repetition"
-    done
-  done
+#  for index in "${!block_xs[@]}"; do
+#    block_x=${block_xs[$index]}
+#    block_y=${block_ys[$index]}
+#    for ((repetition = 1; repetition <= reps; repetition++)); do
+#      run_profile "$dataset" "$n" 2d "$block_x" "$block_y" "$repetition"
+#    done
+#  done
 done
 
 echo "Risultati: $csv"
