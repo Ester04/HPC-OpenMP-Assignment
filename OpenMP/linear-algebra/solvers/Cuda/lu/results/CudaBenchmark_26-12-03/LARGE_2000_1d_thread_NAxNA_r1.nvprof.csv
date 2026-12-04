@@ -1,0 +1,22 @@
+==8064== NVPROF is profiling process 8064, command: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_26-12-03/lu_variants 2000 1d_thread
+==8064== Warning: Unified Memory Profiling is not supported on the underlying platform. System requirements for unified memory can be found at: http://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#um-requirements
+==8064== Profiling application: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_26-12-03/lu_variants 2000 1d_thread
+==8064== Profiling result:
+"Type","Time(%)","Time","Calls","Avg","Min","Max","Name"
+,%,ms,,ms,ms,ms,
+"GPU activities",99.879191,29507.114524,1999,14.760937,0.001250,73.076066,"update_one_thread_per_row(double*, double const *, int, int)"
+"GPU activities",0.047599,14.062138,1,14.062138,14.062138,14.062138,"[CUDA memcpy DtoH]"
+"GPU activities",0.046192,13.646296,1,13.646296,13.646296,13.646296,"[CUDA memcpy HtoD]"
+"GPU activities",0.027018,7.981954,1999,0.003992,0.001510,0.014011,"normalize_row(double*, int, int)"
+"API calls",98.157738,29348.561678,3998,7.340810,0.033438,72.236116,"cudaLaunchKernel"
+"API calls",1.191899,356.370389,1,356.370389,356.370389,356.370389,"cudaMalloc"
+"API calls",0.540175,161.509106,1,161.509106,161.509106,161.509106,"cudaDeviceSynchronize"
+"API calls",0.097167,29.052460,2,14.526230,14.296668,14.755792,"cudaMemcpy"
+"API calls",0.011088,3.315211,3998,0.000829,0.000625,0.002187,"cudaGetLastError"
+"API calls",0.001490,0.445477,1,0.445477,0.445477,0.445477,"cudaFree"
+"API calls",0.000372,0.111145,97,0.001145,0.000625,0.025052,"cuDeviceGetAttribute"
+"API calls",0.000031,0.009323,1,0.009323,0.009323,0.009323,"cuDeviceTotalMem"
+"API calls",0.000020,0.005833,3,0.001944,0.001302,0.002864,"cuDeviceGetCount"
+"API calls",0.000010,0.003124,2,0.001562,0.001041,0.002083,"cuDeviceGet"
+"API calls",0.000007,0.002031,1,0.002031,0.002031,0.002031,"cuDeviceGetName"
+"API calls",0.000003,0.000833,1,0.000833,0.000833,0.000833,"cuDeviceGetUuid"

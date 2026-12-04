@@ -1,0 +1,22 @@
+==7094== NVPROF is profiling process 7094, command: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_26-12-03/lu_variants 128 1d_thread
+==7094== Warning: Unified Memory Profiling is not supported on the underlying platform. System requirements for unified memory can be found at: http://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#um-requirements
+==7094== Profiling application: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_26-12-03/lu_variants 128 1d_thread
+==7094== Profiling result:
+"Type","Time(%)","Time","Calls","Avg","Min","Max","Name"
+,%,ms,,ms,ms,ms,
+"GPU activities",92.907295,2.923119,127,0.023016,0.001250,0.056323,"update_one_thread_per_row(double*, double const *, int, int)"
+"GPU activities",6.289533,0.197886,127,0.001558,0.001510,0.004742,"normalize_row(double*, int, int)"
+"GPU activities",0.442142,0.013911,1,0.013911,0.013911,0.013911,"[CUDA memcpy HtoD]"
+"GPU activities",0.361030,0.011359,1,0.011359,0.011359,0.011359,"[CUDA memcpy DtoH]"
+"API calls",96.863144,320.707296,1,320.707296,320.707296,320.707296,"cudaMalloc"
+"API calls",2.879956,9.535338,254,0.037540,0.034740,0.090887,"cudaLaunchKernel"
+"API calls",0.097705,0.323496,2,0.161748,0.137451,0.186045,"cudaMemcpy"
+"API calls",0.060753,0.201148,254,0.000791,0.000625,0.001094,"cudaGetLastError"
+"API calls",0.054901,0.181774,1,0.181774,0.181774,0.181774,"cudaFree"
+"API calls",0.033034,0.109373,97,0.001127,0.000573,0.024896,"cuDeviceGetAttribute"
+"API calls",0.004200,0.013906,1,0.013906,0.013906,0.013906,"cudaDeviceSynchronize"
+"API calls",0.002627,0.008698,1,0.008698,0.008698,0.008698,"cuDeviceTotalMem"
+"API calls",0.001982,0.006561,3,0.002187,0.001250,0.002916,"cuDeviceGetCount"
+"API calls",0.000865,0.002865,2,0.001432,0.001146,0.001719,"cuDeviceGet"
+"API calls",0.000566,0.001875,1,0.001875,0.001875,0.001875,"cuDeviceGetName"
+"API calls",0.000267,0.000885,1,0.000885,0.000885,0.000885,"cuDeviceGetUuid"
