@@ -1,0 +1,23 @@
+==7805== NVPROF is profiling process 7805, command: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_26-12-03/lu_variants 1024 2d 16 16
+==7805== Warning: Unified Memory Profiling is not supported on the underlying platform. System requirements for unified memory can be found at: http://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#um-requirements
+==7805== Profiling application: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_26-12-03/lu_variants 1024 2d 16 16
+==7805== Profiling result:
+"Type","Time(%)","Time","Calls","Avg","Min","Max","Name"
+,%,ms,,ms,ms,ms,
+"GPU activities",97.180603,358.549836,1023,0.350488,0.001146,1.078540,"update_two_dimensional(double*, double const *, int, int)"
+"GPU activities",1.146880,4.231437,1,4.231437,4.231437,4.231437,"[CUDA memcpy DtoH]"
+"GPU activities",0.851745,3.142530,1,3.142530,3.142530,3.142530,"[CUDA memcpy HtoD]"
+"GPU activities",0.820772,3.028255,1023,0.002960,0.001510,0.008544,"normalize_row(double*, int, int)"
+"API calls",47.529727,336.073614,1,336.073614,336.073614,336.073614,"cudaMalloc"
+"API calls",43.540829,307.868880,2046,0.150473,0.033646,0.926684,"cudaLaunchKernel"
+"API calls",7.379102,52.176218,1,52.176218,52.176218,52.176218,"cudaDeviceSynchronize"
+"API calls",1.243096,8.789692,2,4.394846,3.722828,5.066864,"cudaMemcpy"
+"API calls",0.247287,1.748519,2046,0.000854,0.000625,0.018958,"cudaGetLastError"
+"API calls",0.036064,0.255004,1,0.255004,0.255004,0.255004,"cudaFree"
+"API calls",0.015882,0.112296,97,0.001157,0.000625,0.026459,"cuDeviceGetAttribute"
+"API calls",0.005186,0.036667,1,0.036667,0.036667,0.036667,"cudaGetDeviceProperties"
+"API calls",0.001304,0.009219,1,0.009219,0.009219,0.009219,"cuDeviceTotalMem"
+"API calls",0.000737,0.005208,3,0.001736,0.001302,0.002344,"cuDeviceGetCount"
+"API calls",0.000435,0.003073,2,0.001536,0.001250,0.001823,"cuDeviceGet"
+"API calls",0.000228,0.001615,1,0.001615,0.001615,0.001615,"cuDeviceGetName"
+"API calls",0.000125,0.000885,1,0.000885,0.000885,0.000885,"cuDeviceGetUuid"
