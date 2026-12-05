@@ -1,11 +1,12 @@
 /* LU senza pivoting: quattro mappature CUDA essenziali.
  *
  * Compilazione: nvcc -O3 -o lu_variants lu_variants.cu
- * Uso:          ./lu_variants [N] [1d_thread|1d_block|1d_fused|2d]
- *                             [BLOCK_X BLOCK_Y]
+ * Uso:          ./lu_variants [N] [1d_thread|1d_block|1d_fused] [THREADS]
+ *               ./lu_variants [N] 2d [BLOCK_X BLOCK_Y]
  */
 #include <cuda_runtime.h>
 
+#include <chrono>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,18 +125,31 @@ static int parse_positive_int(const char *text, int *value) {
 
 static int valid_2d_block(int block_x, int block_y) {
   cudaDeviceProp prop;
-  CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
+  int device;
+  CUDA_CHECK(cudaGetDevice(&device));
+  CUDA_CHECK(cudaGetDeviceProperties(&prop, device));
   return block_x > 0 && block_y > 0 &&
          block_x <= prop.maxThreadsDim[0] &&
          block_y <= prop.maxThreadsDim[1] &&
          (long long)block_x * block_y <= prop.maxThreadsPerBlock;
 }
 
+static int valid_1d_block(int threads) {
+  cudaDeviceProp prop;
+  int device;
+  CUDA_CHECK(cudaGetDevice(&device));
+  CUDA_CHECK(cudaGetDeviceProperties(&prop, device));
+  return threads > 0 && threads <= prop.maxThreadsDim[0] &&
+         threads <= prop.maxThreadsPerBlock;
+}
+
 static void run_lu(double *A, int n, enum Variant variant, int block_x,
-                   int block_y) {
+                   int block_y, int threads = THREADS,
+                   cudaEvent_t start = NULL, cudaEvent_t stop = NULL) {
+  if (start != NULL) CUDA_CHECK(cudaEventRecord(start));
   if (variant == FUSED) {
     int columns = n - 1;
-    normalize_row<<<(columns + THREADS - 1) / THREADS, THREADS>>>(A, n, 0);
+    normalize_row<<<columns / threads + (columns % threads != 0), threads>>>(A, n, 0);
     CUDA_CHECK(cudaGetLastError());
   }
 
@@ -144,25 +158,25 @@ static void run_lu(double *A, int n, enum Variant variant, int block_x,
     const double *pivot_row = A + (size_t)k * n;
 
     if (variant != FUSED) {
-      normalize_row<<<(remaining + THREADS - 1) / THREADS, THREADS>>>(A, n, k);
+      normalize_row<<<remaining / threads + (remaining % threads != 0), threads>>>(A, n, k);
       CUDA_CHECK(cudaGetLastError());
     }
 
     switch (variant) {
     case ONE_THREAD_PER_ROW:
-      update_one_thread_per_row<<<(remaining + THREADS - 1) / THREADS,
-                                  THREADS>>>(A, pivot_row, n, k);
+      update_one_thread_per_row<<<remaining / threads + (remaining % threads != 0),
+                                  threads>>>(A, pivot_row, n, k);
       break;
     case ONE_BLOCK_PER_ROW:
-      update_one_block_per_row<<<remaining, THREADS>>>(A, pivot_row, n, k);
+      update_one_block_per_row<<<remaining, threads>>>(A, pivot_row, n, k);
       break;
     case FUSED:
-      update_and_normalize<<<remaining, THREADS>>>(A, pivot_row, n, k);
+      update_and_normalize<<<remaining, threads>>>(A, pivot_row, n, k);
       break;
     case TWO_DIMENSIONAL: {
       dim3 block(block_x, block_y);
-      dim3 grid((remaining + block_x - 1) / block_x,
-                (remaining + block_y - 1) / block_y);
+      dim3 grid(remaining / block_x + (remaining % block_x != 0),
+                remaining / block_y + (remaining % block_y != 0));
       update_two_dimensional<<<grid, block>>>(A, pivot_row, n, k);
       break;
     }
@@ -170,6 +184,7 @@ static void run_lu(double *A, int n, enum Variant variant, int block_x,
     CUDA_CHECK(cudaGetLastError());
   }
 
+  if (stop != NULL) CUDA_CHECK(cudaEventRecord(stop));
   /* The host loop launches each step in order on the default stream. */
   CUDA_CHECK(cudaDeviceSynchronize());
 }
@@ -189,13 +204,13 @@ int main(int argc, char **argv) {
   const char *variant_name = "1d_block";
   int block_x = BLOCK_X;
   int block_y = BLOCK_Y;
+  int threads = THREADS;
   enum Variant variant;
 
-  if (argc > 5 || argc == 4) {
+  if (argc > 5) {
     fprintf(stderr,
-            "Usage: %s [N] [1d_thread|1d_block|1d_fused|2d] "
-            "[BLOCK_X BLOCK_Y]\n",
-            argv[0]);
+            "Usage: %s [N] [1d_thread|1d_block|1d_fused] [THREADS]\n"
+            "       %s [N] 2d [BLOCK_X BLOCK_Y]\n", argv[0], argv[0]);
     return EXIT_FAILURE;
   }
   if (argc > 1) {
@@ -210,23 +225,30 @@ int main(int argc, char **argv) {
   if (argc > 2) {
     variant_name = argv[2];
   }
-  if (argc > 3 &&
-      (!parse_positive_int(argv[3], &block_x) ||
-       !parse_positive_int(argv[4], &block_y))) {
-    fprintf(stderr, "Block dimensions must be positive integers\n");
-    return EXIT_FAILURE;
-  }
   if (!parse_variant(variant_name, &variant)) {
     fprintf(stderr, "Unknown variant: %s\n", variant_name);
     return EXIT_FAILURE;
   }
-  if (argc > 3 && variant != TWO_DIMENSIONAL) {
-    fprintf(stderr, "Block dimensions can only be set for the 2d variant\n");
-    return EXIT_FAILURE;
+  if (variant == TWO_DIMENSIONAL) {
+    if (argc == 4 || (argc == 5 &&
+        (!parse_positive_int(argv[3], &block_x) ||
+         !parse_positive_int(argv[4], &block_y)))) {
+      fprintf(stderr, "Specify two positive 2D block dimensions\n");
+      return EXIT_FAILURE;
+    }
+  } else {
+    if (argc > 4 || (argc == 4 && !parse_positive_int(argv[3], &threads))) {
+      fprintf(stderr, "Specify one positive 1D block size\n");
+      return EXIT_FAILURE;
+    }
   }
   if (variant == TWO_DIMENSIONAL && !valid_2d_block(block_x, block_y)) {
     fprintf(stderr, "Invalid 2D block dimensions: %d x %d\n", block_x,
             block_y);
+    return EXIT_FAILURE;
+  }
+  if (!valid_1d_block(threads)) {
+    fprintf(stderr, "Invalid 1D block size: %d\n", threads);
     return EXIT_FAILURE;
   }
 
@@ -245,13 +267,30 @@ int main(int argc, char **argv) {
 
   initialize_matrix(host_A, n);
   CUDA_CHECK(cudaMalloc((void **)&device_A, bytes));
+  cudaEvent_t start, stop;
+  CUDA_CHECK(cudaEventCreate(&start));
+  CUDA_CHECK(cudaEventCreate(&stop));
+  typedef std::chrono::steady_clock Clock;
+  Clock::time_point total_start = Clock::now();
   CUDA_CHECK(cudaMemcpy(device_A, host_A, bytes, cudaMemcpyHostToDevice));
 
-  run_lu(device_A, n, variant, block_x, block_y);
+  Clock::time_point kernel_start = Clock::now();
+  run_lu(device_A, n, variant, block_x, block_y, threads, start, stop);
+  Clock::time_point kernel_end = Clock::now();
   CUDA_CHECK(cudaMemcpy(host_A, device_A, bytes, cudaMemcpyDeviceToHost));
+  Clock::time_point total_end = Clock::now();
+  float gpu_ms;
+  CUDA_CHECK(cudaEventElapsedTime(&gpu_ms, start, stop));
+  double host_kernel_ms =
+      std::chrono::duration<double, std::milli>(kernel_end - kernel_start).count();
+  double host_total_ms =
+      std::chrono::duration<double, std::milli>(total_end - total_start).count();
 
   printf("%s completed for N=%d (A[1][1]=%.6f)\n", variant_name, n, host_A[n + 1]);
+  printf("TIMING,%.6f,%.6f,%.6f\n", host_kernel_ms, host_total_ms, gpu_ms);
 
+  CUDA_CHECK(cudaEventDestroy(start));
+  CUDA_CHECK(cudaEventDestroy(stop));
   CUDA_CHECK(cudaFree(device_A));
   free(host_A);
   return EXIT_SUCCESS;

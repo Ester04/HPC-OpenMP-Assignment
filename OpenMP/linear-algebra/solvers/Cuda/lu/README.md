@@ -55,27 +55,68 @@ nvcc -O3 -o lu_variants lu_variants.cu
 ```
 
 Il programma accetta `N` e una variante (`1d_thread`, `1d_block`, `1d_fused`
-o `2d`). Il default è `N=512` e `1d_block`. Ogni esecuzione applica una sola
-variante e non include un benchmark.
+o `2d`). Il default è `N=512` e `1d_block`. Per le varianti 1D un terzo
+argomento opzionale imposta il numero di thread per blocco, sia per
+l'aggiornamento sia per la normalizzazione; il default è 512. Per `2d` si
+possono invece specificare entrambe le dimensioni della tile di aggiornamento;
+la normalizzazione usa 512 thread. Le dimensioni sono verificate rispetto ai
+limiti del dispositivo.
+
+```bash
+./lu_variants 1024 1d_block 128
+./lu_variants 1024 1d_fused 1024
+./lu_variants 1024 2d 32 8
+```
+
+La riga `TIMING,host_kernel_ms,host_total_ms,gpu_event_ms` riporta il tempo
+wall-clock dei lanci e della sincronizzazione, il tempo wall-clock delle due
+copie e del calcolo, e l'intervallo tra CUDA events nello stream predefinito.
+Il totale esclude inizializzazione della matrice, allocazione, creazione degli
+eventi e verifica. Gli eventi possono includere tempi di inattività della GPU
+mentre la CPU invia i kernel e non equivalgono alla somma dei tempi dei kernel.
 
 Per compilare ed eseguire il confronto con la CPU su tutti i dataset:
 
 ```bash
-bash run_comparison.sh
+bash Benchmark/run_comparison.sh
 ```
 
 I dettagli del metodo, della correttezza e le tabelle da compilare sono nel
 [resoconto](RESOCONTO_CUDA.md).
 
-Su nodi compatibili con il profiler legacy `nvprof`, per raccogliere anche
-i report delle attività GPU:
+Su Jetson con `nvprof` e `tegrastats`, per raccogliere tempi e report:
 
 ```bash
-bash run_nvprof.sh
+bash Benchmark/cuda_bench.sh results/prova 5
 ```
 
-Questi report non sostituiscono il confronto numerico e le ripetizioni di
-`run_comparison.sh`. Compatibilità e limiti sono descritti nel resoconto.
+Lo script prova ogni variante 1D con 128, 256, 512 e 1024 thread per blocco,
+su tutti e cinque i dataset. Le ripetizioni predefinite sono cinque, oppure
+tre per N >= 2000. Il ciclo delle tile 2D rimane disabilitato nello script.
+Per ogni ripetizione vengono eseguiti **due processi distinti**: uno senza
+profiler, per i tempi e la telemetria, e uno con `nvprof`, per le attività GPU.
+In questo modo il profiler non altera le misure host e CUDA events riportate
+in `timings.csv`. I tempi non sono direttamente sincronizzati tra i due run.
+
+`results.csv` contiene le attività NVProf; `timings.csv` contiene i tempi e le
+mediane dei campioni `tegrastats` per singola esecuzione; `summary.csv` riporta
+per configurazione il numero di campioni validi, mediana, deviazione assoluta
+mediana (MAD), minimo e massimo di ogni metrica. Per la telemetria le statistiche
+aggregano le mediane delle singole esecuzioni. Le misure mancanti restano vuote,
+non zero; i log grezzi restano disponibili per controllare i dati.
+
+Il campionamento copre l'intero processo non profilato, inclusi avvio e
+inizializzazione, non solo il calcolo; per run brevi può non esserci alcun
+campione durante i kernel. La frequenza è `GR3D_FREQ` in MHz, la temperatura
+è il sensore `GPU`, e la potenza è la lettura corrente in mW di
+`POM_5V_GPU` o `VDD_GPU`, se presente: il nome del rail viene conservato.
+Un rail condiviso CPU/GPU non viene presentato come potenza della sola GPU.
+Intervallo predefinito: 100 ms, modificabile con `TELEMETRY_INTERVAL_MS`.
+Se `tegrastats` non è disponibile lo script si ferma; usare esplicitamente
+`TELEMETRY=0` per eseguire senza telemetria. Per disattivare l'uso predefinito
+di sudo con `nvprof`, impostare `USE_SUDO=0`. Il monitor può non esporre tutti
+i sensori su ogni Jetson; in tal caso lo script avvisa e lascia i campi vuoti.
+I report non sostituiscono il confronto numerico di `run_comparison.sh`.
 
 ## Possibili sviluppi
 

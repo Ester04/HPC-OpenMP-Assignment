@@ -1,6 +1,0 @@
-==23266== NVPROF is profiling process 23266, command: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/nvprof_20261201_223304/lu_variants 4000 2d
-==23266== Warning: ERR_NVGPUCTRPERM - The user does not have permission to profile on the target device. See the following link for instructions to enable permissions and get more information: https://developer.nvidia.com/ERR_NVGPUCTRPERM 
-==23266== Profiling application: /home/student/Desktop/Assignment1/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/nvprof_20261201_223304/lu_variants 4000 2d
-==23266== Profiling result:
-No kernels were profiled.
-No API activities were profiled.

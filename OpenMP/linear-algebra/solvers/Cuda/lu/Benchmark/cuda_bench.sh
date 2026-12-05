@@ -17,6 +17,23 @@ nvcc=${NVCC:-nvcc}
 nvprof=${NVPROF:-nvprof}
 cc=${CC:-cc}
 use_sudo=${USE_SUDO:-1}
+telemetry=${TELEMETRY:-1}
+tegrastats=${TEGRASTATS:-tegrastats}
+telemetry_interval=${TELEMETRY_INTERVAL_MS:-100}
+
+if [[ $telemetry != 0 && $telemetry != 1 ]]; then
+  echo "TELEMETRY deve valere 0 oppure 1." >&2
+  exit 1
+fi
+if [[ ! $telemetry_interval =~ ^[1-9][0-9]*$ ]] ||
+   (( ${#telemetry_interval} > 6 )); then
+  echo "TELEMETRY_INTERVAL_MS deve essere un intero positivo (massimo 6 cifre)." >&2
+  exit 1
+fi
+if [[ $telemetry == 1 ]] && ! command -v "$tegrastats" >/dev/null 2>&1; then
+  echo "tegrastats non disponibile. Per eseguire senza telemetria, impostare TELEMETRY=0." >&2
+  exit 1
+fi
 
 if [[ -n $requested_reps ]] &&
    { [[ ! $requested_reps =~ ^[1-9][0-9]*$ ]] ||
@@ -67,16 +84,19 @@ esac
   printf 'CUDA_ARCH: %s\n' "${CUDA_ARCH:-default nvcc}"
   printf 'nvprof via sudo: %s\n' "$use_sudo"
   printf 'Ripetizioni: %s\n' "${requested_reps:-5 (3 per N >= 2000)}"
+  printf 'Blocchi 1D: 128, 256, 512, 1024\n'
   printf 'Blocchi 2D: 16x16, 32x8, 32x16, 32x32, 64x16\n'
+  printf 'Sweep 2D: disabilitata\n'
+  printf 'Telemetria: %s; intervallo: %s ms\n' "$telemetry" "$telemetry_interval"
 } > "$output/environment.txt" 2>&1
 
-arch_flags=()
+build_command=("$nvcc" -O3 -std=c++11)
 if [[ -n ${CUDA_ARCH:-} ]]; then
-  arch_flags+=("-arch=$CUDA_ARCH")
+  build_command+=("-arch=$CUDA_ARCH")
 fi
 
 binary="$output/lu_variants"
-if ! "$nvcc" -O3 -std=c++11 "${arch_flags[@]}" \
+if ! "${build_command[@]}" \
   "$lu_dir/lu_variants.cu" -o "$binary" >"$output/build.log" 2>&1; then
   cat "$output/build.log" >&2
   echo "Compilazione di lu_variants.cu fallita." >&2
@@ -85,6 +105,32 @@ fi
 
 csv="$output/results.csv"
 printf 'dataset,n,variant,block_x,block_y,repetition,kernel,calls,total_ms,avg_ms,min_ms,max_ms,exit_status,report,app_log\n' > "$csv"
+
+monitor_pid=
+stop_monitor() {
+  if [[ -n $monitor_pid ]]; then
+    if kill -0 "$monitor_pid" 2>/dev/null; then
+      if ! kill "$monitor_pid" 2>/dev/null; then
+        echo "Impossibile arrestare tegrastats (PID $monitor_pid)." >&2
+      fi
+      local monitor_status=0
+      wait "$monitor_pid" 2>/dev/null || monitor_status=$?
+      if (( monitor_status != 0 && monitor_status != 143 )); then
+        echo "tegrastats e' terminato con stato $monitor_status." >&2
+      fi
+    else
+      if wait "$monitor_pid"; then
+        echo "tegrastats e' terminato prima della fine della misura." >&2
+      else
+        echo "tegrastats e' terminato con errore prima della fine della misura." >&2
+      fi
+    fi
+    monitor_pid=
+  fi
+}
+trap stop_monitor EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 reps_for() {
   if (( $1 >= 2000 )); then
@@ -155,6 +201,28 @@ run_profile() {
 
   if [[ $variant == 2d ]]; then
     args+=("$block_x" "$block_y")
+  else
+    args+=("$block_x")
+  fi
+
+  local timing_log="$output/${tag}.timing.log"
+  local telemetry_log="$output/${tag}.tegrastats.log"
+  echo "[timing] $dataset N=$n $variant block=${block_x}x${block_y} rep=$repetition" >&2
+  if [[ $telemetry == 1 ]]; then
+    "$tegrastats" --interval "$telemetry_interval" >"$telemetry_log" 2>&1 &
+    monitor_pid=$!
+  fi
+  if ! "$binary" "${args[@]}" >"$timing_log" 2>&1; then
+    stop_monitor
+    echo "Misura non profilata fallita: $tag (vedere $timing_log)." >&2
+    return 1
+  fi
+  stop_monitor
+  if ! python3 "$script_dir/cuda_bench_stats.py" record "$output" "$dataset" \
+    "$n" "$variant" "$block_x" "$block_y" "$repetition" "$timing_log" \
+    "$telemetry_log" "$telemetry"; then
+    echo "Impossibile registrare la misura: $tag." >&2
+    return 1
   fi
 
   echo "[nvprof] $dataset N=$n $variant block=${block_x}x${block_y} rep=$repetition" >&2
@@ -193,15 +261,13 @@ run_profile() {
 
 datasets=(MINI SMALL STANDARD LARGE EXTRALARGE)
 one_d_variants=(1d_thread 1d_block 1d_fused)
+one_d_threads=(128 256 512 1024)
 block_xs=(16 32 32 32 64)
 block_ys=(16 8 16 32 16)
 status=0
 
 for dataset in "${datasets[@]}"; do
-  dataset_flags=()
-  if [[ $dataset != STANDARD ]]; then
-    dataset_flags+=("-D${dataset}_DATASET")
-  fi
+  dataset_flags=("-D${dataset}_DATASET")
   n=$("$cc" -E -dM -x c "${dataset_flags[@]}" -include "$lu_dir/lu.h" \
     - </dev/null |
     awk '$2 == "N" { print $3 }')
@@ -212,21 +278,24 @@ for dataset in "${datasets[@]}"; do
 
   reps=${requested_reps:-$(reps_for "$n")}
 
-  # 1D variants use a fixed 256-thread launch; tile sizes apply only to 2D.
   for variant in "${one_d_variants[@]}"; do
-    for ((repetition = 1; repetition <= reps; repetition++)); do
-      run_profile "$dataset" "$n" "$variant" NA NA "$repetition"
+    for threads in "${one_d_threads[@]}"; do
+      for ((repetition = 1; repetition <= reps; repetition++)); do
+        run_profile "$dataset" "$n" "$variant" "$threads" NA "$repetition"
+      done
     done
   done
 
-#  for index in "${!block_xs[@]}"; do
-#    block_x=${block_xs[$index]}
-#    block_y=${block_ys[$index]}
-#    for ((repetition = 1; repetition <= reps; repetition++)); do
-#      run_profile "$dataset" "$n" 2d "$block_x" "$block_y" "$repetition"
-#    done
-#  done
+for index in "${!block_xs[@]}"; do
+  block_x=${block_xs[$index]}
+  block_y=${block_ys[$index]}
+  for ((repetition = 1; repetition <= reps; repetition++)); do
+    run_profile "$dataset" "$n" 2d "$block_x" "$block_y" "$repetition"
+  done
+done
 done
 
+python3 "$script_dir/cuda_bench_stats.py" summarize "$output"
 echo "Risultati: $csv"
+echo "Tempi e telemetria: $output/timings.csv; statistiche: $output/summary.csv"
 exit "$status"
