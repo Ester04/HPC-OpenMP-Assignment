@@ -15,7 +15,8 @@ implementation=${LU_IMPLEMENTATION:-original}
 case $implementation in
   original) output_prefix=comparison; implementation_flags=() ;;
   streams) output_prefix=comparison_streams; implementation_flags=(-DLU_BENCH_STREAMS) ;;
-  *) echo "LU_IMPLEMENTATION deve valere original oppure streams." >&2; exit 1 ;;
+  device_pivot) output_prefix=comparison_device_pivot; implementation_flags=(-DLU_BENCH_DEVICE_PIVOT) ;;
+  *) echo "LU_IMPLEMENTATION deve valere original, streams oppure device_pivot." >&2; exit 1 ;;
 esac
 output=${1:-"$dir/${output_prefix}_$(date +%Y%m%d_%H%M%S)"}
 reps=${2:-3}

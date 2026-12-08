@@ -15,7 +15,8 @@ implementation=${LU_IMPLEMENTATION:-original}
 case $implementation in
   original) source_file="$lu_dir/lu_variants.cu"; output_prefix=cuda_bench ;;
   streams) source_file="$lu_dir/lu_variants_streams.cu"; output_prefix=cuda_bench_streams ;;
-  *) echo "LU_IMPLEMENTATION deve valere original oppure streams." >&2; exit 1 ;;
+  device_pivot) source_file="$lu_dir/lu_variants_device_pivot.cu"; output_prefix=cuda_bench_device_pivot ;;
+  *) echo "LU_IMPLEMENTATION deve valere original, streams oppure device_pivot." >&2; exit 1 ;;
 esac
 output=${1:-"$script_dir/${output_prefix}_$(date +%Y%m%d_%H%M%S)"}
 requested_reps=${2:-}

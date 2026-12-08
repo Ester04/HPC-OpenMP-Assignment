@@ -11,6 +11,8 @@ extern "C" {
 #define main lu_variants_main
 #ifdef LU_BENCH_STREAMS
 #include "lu_variants_streams.cu"
+#elif defined(LU_BENCH_DEVICE_PIVOT)
+#include "lu_variants_device_pivot.cu"
 #else
 #include "lu_variants.cu"
 #endif

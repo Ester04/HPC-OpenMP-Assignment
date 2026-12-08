@@ -56,21 +56,24 @@ exec "$@"
             universal_newlines=True,
         )
 
-    def test_profiling_wrapper_selects_streams_and_produces_all_variants(self):
+    def test_profiling_wrappers_select_source_and_produce_all_variants(self):
         self.env["FAKE_BINARY"] = str(self.executable(
             "timing_binary", 'echo "TIMING,1.000000,2.000000,0.500000"\n'))
-        output = self.root / "profile"
-        result = self.run_script("cuda_bench_streams.sh", output)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(str(LU_DIR / "lu_variants_streams.cu"),
-                      (self.root / "nvcc_trace").read_text())
-        self.assertIn("Implementazione: streams", (output / "environment.txt").read_text())
-        with (output / "summary.csv").open(newline="") as source:
-            rows = list(csv.DictReader(source))
-        self.assertEqual(len(rows), 5 * (3 * 4 + 5))
-        self.assertEqual({row["variant"] for row in rows},
-                         {"1d_thread", "1d_block", "1d_fused", "2d"})
-        self.assertTrue(all(row["gpu_event_ms_median"] == "0.5" for row in rows))
+        for implementation in ("streams", "device_pivot"):
+            with self.subTest(implementation=implementation):
+                output = self.root / ("profile_" + implementation)
+                result = self.run_script("cuda_bench_" + implementation + ".sh", output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(str(LU_DIR / ("lu_variants_" + implementation + ".cu")),
+                              (self.root / "nvcc_trace").read_text())
+                self.assertIn("Implementazione: " + implementation,
+                              (output / "environment.txt").read_text())
+                with (output / "summary.csv").open(newline="") as source:
+                    rows = list(csv.DictReader(source))
+                self.assertEqual(len(rows), 5 * (3 * 4 + 5))
+                self.assertEqual({row["variant"] for row in rows},
+                                 {"1d_thread", "1d_block", "1d_fused", "2d"})
+                self.assertTrue(all(row["gpu_event_ms_median"] == "0.5" for row in rows))
 
     def test_comparison_selects_streams_and_reports_numerical_failure(self):
         self.env["FAKE_BINARY"] = str(self.executable("comparison_binary", """
@@ -103,9 +106,21 @@ if [ "${MOCK_STATUS:-PASS}" = "FAIL" ]; then exit 1; fi
         self.assertIn("Implementazione: original",
                       (original / "environment.txt").read_text())
 
+        device_pivot = self.root / "device_pivot_comparison"
+        result = self.run_script("run_comparison_device_pivot.sh", device_pivot)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = (self.root / "nvcc_trace").read_text().splitlines()[-5:]
+        self.assertTrue(all("-DLU_BENCH_DEVICE_PIVOT" in call for call in calls))
+        self.assertIn("Implementazione: device_pivot",
+                      (device_pivot / "environment.txt").read_text())
+        with (device_pivot / "summary.csv").open(newline="") as source:
+            rows = list(csv.DictReader(source))
+        self.assertTrue(all(row["status"] == "PASS"
+                            for row in rows if row["variant"] != "cpu_base"))
+
         self.env["MOCK_STATUS"] = "FAIL"
         failed = self.root / "failed_comparison"
-        result = self.run_script("run_comparison_streams.sh", failed)
+        result = self.run_script("run_comparison_device_pivot.sh", failed)
         self.assertNotEqual(result.returncode, 0)
         with (failed / "summary.csv").open(newline="") as source:
             rows = list(csv.DictReader(source))

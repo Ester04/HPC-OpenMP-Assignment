@@ -95,6 +95,59 @@ sia `gpu_event_ms` sia `host_kernel_ms`. I CUDA event includono anche eventuale
 attesa dei lanci dalla CPU, quindi non isolano il solo tempo di esecuzione dei
 kernel.
 
+#### Benchmark host vs device sul nodo
+
+Accedere al nodo GPU con la procedura prevista dal proprio ambiente e
+posizionarsi nella directory `OpenMP/linear-algebra/solvers/Cuda/lu` della
+copia del progetto sul nodo. Se il nodo usa un gestore di code, ottenere
+prima un'allocazione GPU secondo le sue regole: gli script non richiedono
+automaticamente risorse al gestore.
+
+Servono CUDA con `nvcc`, un compilatore C e Python 3. Per il profiling servono
+anche `nvprof` compatibile con la GPU e, se si vuole la telemetria,
+`tegrastats`. Usare lo stesso nodo, toolchain e numero di ripetizioni per
+entrambe le versioni. Eseguire prima la verifica numerica:
+
+```bash
+LU_IMPLEMENTATION=original bash Benchmark/run_comparison.sh results/pivot_host_cpu 3
+bash Benchmark/run_comparison_device_pivot.sh results/pivot_device_cpu 3
+```
+
+Le directory di output non devono già esistere. I due comandi compilano
+rispettivamente `lu_variants.cu` e `lu_variants_device_pivot.cu` per tutti i
+dataset, usando le stesse impostazioni, e confrontano l'intera matrice con
+la CPU. Controllare che entrambi terminino con successo e che ogni variante
+abbia stato `PASS` nei rispettivi `summary.csv`. I tempi CPU/GPU sono nelle
+stesse colonne, ma `kernel_speedup_vs_cpu` confronta ciascuna GPU con la CPU,
+non direttamente le due versioni GPU.
+
+Per il profiling, se `nvprof` e `tegrastats` sono disponibili:
+
+```bash
+LU_IMPLEMENTATION=original USE_SUDO=0 bash Benchmark/cuda_bench.sh results/pivot_host_profile 5
+USE_SUDO=0 bash Benchmark/cuda_bench_device_pivot.sh results/pivot_device_profile 5
+```
+
+Se `tegrastats` non è disponibile, aggiungere `TELEMETRY=0` a entrambi i
+comandi: il profiling resta richiesto, ma i campi di telemetria restano vuoti.
+Se `nvprof` non è disponibile o non ha i permessi necessari, lo script di
+profiling si interrompe: i confronti numerici sopra non richiedono `nvprof`.
+`CUDA_ARCH`, se impostata, deve essere identica per i due run e compatibile
+con la GPU e la versione del compilatore.
+
+Confrontare le righe dei due `summary.csv` di profiling con gli stessi
+`dataset`, `n`, `variant`, `block_x` e `block_y`, usando per esempio
+`host_kernel_ms_median` e `gpu_event_ms_median`; `host_total_ms_median`
+include anche le copie. Uno speedup calcolato come
+`mediana_host / mediana_device` è maggiore di 1 se il device è più veloce
+per quella metrica. Riportare anche variabilità e condizioni del nodo: le
+esecuzioni sono separate e una piccola differenza può essere rumore.
+I test CPU e quelli NVProf usano processi e misure distinti; non mescolare
+direttamente le loro colonne temporali. I benchmark eseguono tutti e cinque i
+dataset, incluso `N=4000`: soprattutto il riferimento CPU può richiedere
+molto tempo. Per la riproducibilità conservare anche `environment.txt` e i
+log generati.
+
 ### Stream CUDA e CUDA Graphs
 
 `lu_variants_streams.cu` divide, a ogni passo, l'aggiornamento della riga
