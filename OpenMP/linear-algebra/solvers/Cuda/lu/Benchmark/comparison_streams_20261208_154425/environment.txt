@@ -1,0 +1,17 @@
+mar  8 dic 2026, 15.44.25, CET
+Linux nano4 4.9.337-tegra #1 SMP PREEMPT Mon Nov 4 23:41:41 PST 2024 aarch64 aarch64 aarch64 GNU/Linux
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2021 NVIDIA Corporation
+Built on Sun_Feb_28_22:34:44_PST_2021
+Cuda compilation tools, release 10.2, V10.2.300
+Build cuda_10.2_r440.TC440_70.29663091_0
+cc (Ubuntu/Linaro 7.5.0-3ubuntu1~18.04) 7.5.0
+Copyright (C) 2017 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+nvidia-smi non disponibile; descrivere manualmente la GPU.
+Ripetizioni: 3
+CUDA_ARCH: default nvcc
+Implementazione: streams
+Blocco 2D LARGE: default (32x8)

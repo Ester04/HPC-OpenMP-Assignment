@@ -1,0 +1,6 @@
+==22949== NVPROF is profiling process 22949, command: /home/student/Desktop/Assignment2/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/Benchmark/cuda_bench_streams_20261208_154421/lu_variants_streams 32 1d_thread 128
+==22949== Warning: ERR_NVGPUCTRPERM - The user does not have permission to profile on the target device. See the following link for instructions to enable permissions and get more information: https://developer.nvidia.com/ERR_NVGPUCTRPERM 
+==22949== Profiling application: /home/student/Desktop/Assignment2/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/Benchmark/cuda_bench_streams_20261208_154421/lu_variants_streams 32 1d_thread 128
+==22949== Profiling result:
+No kernels were profiled.
+No API activities were profiled.
