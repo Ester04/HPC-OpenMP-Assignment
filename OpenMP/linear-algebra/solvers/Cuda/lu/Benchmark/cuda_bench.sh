@@ -270,7 +270,7 @@ run_profile() {
 
 datasets=(MINI SMALL STANDARD LARGE EXTRALARGE)
 one_d_variants=(1d_thread 1d_block 1d_fused)
-one_d_threads=(128 256 512 1024)
+one_d_threads=(32 64 128 256 512 1024)
 block_xs=(16 32 32 32 64)
 block_ys=(16 8 16 32 16)
 status=0
@@ -295,13 +295,13 @@ for dataset in "${datasets[@]}"; do
     done
   done
 
-for index in "${!block_xs[@]}"; do
-  block_x=${block_xs[$index]}
-  block_y=${block_ys[$index]}
-  for ((repetition = 1; repetition <= reps; repetition++)); do
-    run_profile "$dataset" "$n" 2d "$block_x" "$block_y" "$repetition"
-  done
-done
+#for index in "${!block_xs[@]}"; do
+#  block_x=${block_xs[$index]}
+#  block_y=${block_ys[$index]}
+#  for ((repetition = 1; repetition <= reps; repetition++)); do
+#    run_profile "$dataset" "$n" 2d "$block_x" "$block_y" "$repetition"
+#  done
+#done
 done
 
 python3 "$script_dir/cuda_bench_stats.py" summarize "$output"
