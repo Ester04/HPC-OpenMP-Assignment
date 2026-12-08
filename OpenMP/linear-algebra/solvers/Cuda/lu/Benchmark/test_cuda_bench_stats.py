@@ -74,7 +74,7 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(float(row["gpu_freq_mhz_mad"]), 450)
             self.assertEqual(row["gpu_power_source"], "POM_5V_GPU")
 
-    def test_sweep_passes_all_1d_sizes_and_summarizes(self):
+    def test_sweep_passes_all_block_sizes_and_summarizes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
@@ -122,11 +122,15 @@ exec sleep 10
             self.assertEqual(result.returncode, 0, result.stderr)
             with (output / "summary.csv").open(newline="") as source:
                 rows = list(csv.DictReader(source))
-            self.assertEqual(len(rows), 5 * 3 * 4)
-            self.assertEqual({row["block_x"] for row in rows},
+            self.assertEqual(len(rows), 5 * (3 * 4 + 5))
+            self.assertEqual({row["block_x"] for row in rows if row["variant"] != "2d"},
                              {"128", "256", "512", "1024"})
             self.assertEqual({row["variant"] for row in rows},
-                             {"1d_thread", "1d_block", "1d_fused"})
+                             {"1d_thread", "1d_block", "1d_fused", "2d"})
+            self.assertEqual({(row["block_x"], row["block_y"])
+                              for row in rows if row["variant"] == "2d"},
+                             {("16", "16"), ("32", "8"), ("32", "16"),
+                              ("32", "32"), ("64", "16")})
             for row in rows:
                 self.assertAlmostEqual(float(row["nvprof_kernel_ms_median"]), 0.6)
                 self.assertEqual(float(row["host_kernel_ms_median"]), 1.0)
@@ -134,7 +138,7 @@ exec sleep 10
                 self.assertEqual(float(row["gpu_event_ms_median"]), 0.5)
                 self.assertEqual(row["gpu_power_mw_n"], "0")
             invocations = (root / "trace").read_text().splitlines()
-            self.assertEqual(len(invocations), 120)
+            self.assertEqual(len(invocations), 170)
             for size in (128, 256, 512, 1024):
                 self.assertEqual(sum(line.endswith(" " + str(size))
                                      for line in invocations), 30)

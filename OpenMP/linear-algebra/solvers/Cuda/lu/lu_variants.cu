@@ -155,7 +155,7 @@ static void run_lu(double *A, int n, enum Variant variant, int block_x,
 
   for (int k = 0; k < n - 1; ++k) {
     int remaining = n - k - 1;
-    const double *pivot_row = A + (size_t)k * n;
+    const double *pivot_row = A + (size_t)k * n; // Address of the pivot row on the device
 
     if (variant != FUSED) {
       normalize_row<<<remaining / threads + (remaining % threads != 0), threads>>>(A, n, k);

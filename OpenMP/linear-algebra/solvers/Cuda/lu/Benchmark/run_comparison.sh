@@ -9,7 +9,15 @@ if (( $# > 4 || $# == 3 )); then
 fi
 
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
-output=${1:-"$dir/comparison_$(date +%Y%m%d_%H%M%S)"}
+lu_dir=$(cd -- "$dir/.." && pwd)
+utilities_dir=$(cd -- "$lu_dir/../utilities" && pwd)
+implementation=${LU_IMPLEMENTATION:-original}
+case $implementation in
+  original) output_prefix=comparison; implementation_flags=() ;;
+  streams) output_prefix=comparison_streams; implementation_flags=(-DLU_BENCH_STREAMS) ;;
+  *) echo "LU_IMPLEMENTATION deve valere original oppure streams." >&2; exit 1 ;;
+esac
+output=${1:-"$dir/${output_prefix}_$(date +%Y%m%d_%H%M%S)"}
 reps=${2:-3}
 large_block_x=${3:-}
 large_block_y=${4:-}
@@ -59,20 +67,23 @@ output=$(cd -- "$output" && pwd)
     echo "nvidia-smi non disponibile; descrivere manualmente la GPU."
   fi
   printf 'Ripetizioni: %s\nCUDA_ARCH: %s\n' "$reps" "${CUDA_ARCH:-default nvcc}"
+  printf 'Implementazione: %s\n' "$implementation"
   printf 'Blocco 2D LARGE: %s\n' \
-    "${large_block_x:-default (64x16)}${large_block_x:+x${large_block_y}}"
+    "${large_block_x:-default (32x8)}${large_block_x:+x${large_block_y}}"
 } > "$output/environment.txt"
 
 arch_flags=()
 if [[ -n ${CUDA_ARCH:-} ]]; then
   arch_flags+=("-arch=$CUDA_ARCH")
 fi
-"$cc" -O3 -c "$dir/../utilities/polybench.c" -o "$output/polybench.o"
+"$cc" -O3 -c "$utilities_dir/polybench.c" -o "$output/polybench.o"
 printf 'N,variant,repetition,kernel_ms,total_ms,max_abs,max_rel,status\n' > "$output/raw.csv"
 status=0
 for dataset in MINI SMALL STANDARD LARGE EXTRALARGE; do
   echo "Compilazione ed esecuzione: $dataset" >&2
-  "$nvcc" -O3 -std=c++11 "${arch_flags[@]}" -I"$dir/../utilities" \
+  "$nvcc" -O3 -std=c++11 ${arch_flags[@]+"${arch_flags[@]}"} \
+    ${implementation_flags[@]+"${implementation_flags[@]}"} \
+    -I"$utilities_dir" -I"$lu_dir" \
     "-D${dataset}_DATASET" "$dir/compare_lu.cu" "$output/polybench.o" \
     -o "$output/compare_$dataset"
   run_args=("$reps")

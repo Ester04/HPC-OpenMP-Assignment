@@ -9,7 +9,11 @@ extern "C" {
 }
 
 #define main lu_variants_main
+#ifdef LU_BENCH_STREAMS
+#include "lu_variants_streams.cu"
+#else
 #include "lu_variants.cu"
+#endif
 #undef main
 
 #include <chrono>

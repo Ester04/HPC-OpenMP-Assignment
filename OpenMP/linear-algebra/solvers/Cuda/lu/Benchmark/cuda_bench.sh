@@ -11,7 +11,13 @@ fi
 
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 lu_dir=$(cd -- "$script_dir/.." && pwd)
-output=${1:-"$script_dir/cuda_bench_$(date +%Y%m%d_%H%M%S)"}
+implementation=${LU_IMPLEMENTATION:-original}
+case $implementation in
+  original) source_file="$lu_dir/lu_variants.cu"; output_prefix=cuda_bench ;;
+  streams) source_file="$lu_dir/lu_variants_streams.cu"; output_prefix=cuda_bench_streams ;;
+  *) echo "LU_IMPLEMENTATION deve valere original oppure streams." >&2; exit 1 ;;
+esac
+output=${1:-"$script_dir/${output_prefix}_$(date +%Y%m%d_%H%M%S)"}
 requested_reps=${2:-}
 nvcc=${NVCC:-nvcc}
 nvprof=${NVPROF:-nvprof}
@@ -81,12 +87,13 @@ esac
   uname -a
   "$nvcc" --version
   "$nvprof" --version
+  printf 'Implementazione: %s (%s)\n' "$implementation" "$source_file"
   printf 'CUDA_ARCH: %s\n' "${CUDA_ARCH:-default nvcc}"
   printf 'nvprof via sudo: %s\n' "$use_sudo"
   printf 'Ripetizioni: %s\n' "${requested_reps:-5 (3 per N >= 2000)}"
   printf 'Blocchi 1D: 128, 256, 512, 1024\n'
   printf 'Blocchi 2D: 16x16, 32x8, 32x16, 32x32, 64x16\n'
-  printf 'Sweep 2D: disabilitata\n'
+  printf 'Sweep 2D: abilitata\n'
   printf 'Telemetria: %s; intervallo: %s ms\n' "$telemetry" "$telemetry_interval"
 } > "$output/environment.txt" 2>&1
 
@@ -95,11 +102,12 @@ if [[ -n ${CUDA_ARCH:-} ]]; then
   build_command+=("-arch=$CUDA_ARCH")
 fi
 
-binary="$output/lu_variants"
+binary="$output/${source_file##*/}"
+binary=${binary%.cu}
 if ! "${build_command[@]}" \
-  "$lu_dir/lu_variants.cu" -o "$binary" >"$output/build.log" 2>&1; then
+  "$source_file" -o "$binary" >"$output/build.log" 2>&1; then
   cat "$output/build.log" >&2
-  echo "Compilazione di lu_variants.cu fallita." >&2
+  echo "Compilazione di $source_file fallita." >&2
   exit 1
 fi
 

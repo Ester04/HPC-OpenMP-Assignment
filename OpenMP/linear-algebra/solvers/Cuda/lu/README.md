@@ -68,7 +68,66 @@ limiti del dispositivo.
 ./lu_variants 1024 2d 32 8
 ```
 
-La riga `TIMING,host_kernel_ms,host_total_ms,gpu_event_ms` riporta il tempo
+### Indirizzo della riga pivot calcolato sul device
+
+`lu_variants_device_pivot.cu` mantiene le stesse quattro varianti e gli stessi
+argomenti, ma ogni kernel di aggiornamento ricava `pivot_row` da `A`, `n` e `k`
+invece di riceverlo come argomento:
+
+```bash
+nvcc -O3 -o lu_variants_device_pivot lu_variants_device_pivot.cu
+./lu_variants_device_pivot 1024 1d_block 128
+```
+
+Entrambe le versioni usano `cudaMalloc` e copie esplicite, non memoria
+gestita (UVM). Nell'originale la CPU calcola e passa l'indirizzo device
+`A + k * n` senza dereferenziarlo; non serve UVM per passarne il valore.
+Nella nuova versione il calcolo dell'indirizzo avviene invece nei thread GPU.
+Il risultato numerico, gli accessi alla matrice e il numero di lanci restano
+invariati.
+
+Non è scontato che la nuova versione sia più lenta: aggiunge aritmetica sugli
+indirizzi nei kernel, ma elimina un parametro e il calcolo corrispondente
+sull'host. Il compilatore può ottimizzare tale aritmetica; l'impatto dipende
+da GPU, compilatore, dimensione e variante. Per misurarlo, confrontare più
+esecuzioni delle due versioni con gli stessi argomenti, dopo un warm-up, usando
+sia `gpu_event_ms` sia `host_kernel_ms`. I CUDA event includono anche eventuale
+attesa dei lanci dalla CPU, quindi non isolano il solo tempo di esecuzione dei
+kernel.
+
+### Stream CUDA e CUDA Graphs
+
+`lu_variants_streams.cu` divide, a ogni passo, l'aggiornamento della riga
+`k+1` e quello delle righe successive tra due stream. Gli eventi garantiscono
+che entrambi attendano la riga pivot e che il passo successivo attenda entrambi
+gli aggiornamenti. Nella variante fusa il primo stream normalizza anche la
+nuova riga pivot. La suddivisione aggiunge lanci ed eventi: la concorrenza
+effettiva e un eventuale miglioramento non sono garantiti.
+
+`lu_variants_graphs.cu` acquisisce la sequenza di kernel in un CUDA Graph e la
+istanza una sola volta. `--repetitions R`, opzionale e posto alla fine degli
+argomenti, riutilizza il graph `R` volte, ripristinando ogni volta la stessa
+matrice iniziale. Il risultato stampato è quello dell'ultima esecuzione.
+Entrambi i programmi continuano a usare `malloc`, `cudaMalloc` e `cudaMemcpy`:
+non introducono pinned memory o UVM.
+
+```bash
+nvcc -O3 -o lu_variants_streams lu_variants_streams.cu
+nvcc -O3 -o lu_variants_graphs lu_variants_graphs.cu
+./lu_variants_streams 1024 1d_block 128
+./lu_variants_graphs 1024 1d_block 128 --repetitions 10
+```
+
+Nel programma con stream, `host_kernel_ms` include anche la creazione e la
+distruzione degli stream e degli eventi di sincronizzazione. Nel programma
+con graph, `TIMING` riporta la somma dei tempi dei `R` lanci: `host_kernel_ms`
+e `gpu_event_ms` escludono costruzione e copie, mentre `host_total_ms`
+include costruzione, `R` copie host-to-device e una copia device-to-host.
+`GRAPH_SETUP` riporta separatamente il tempo di acquisizione e istanziazione.
+Per confrontare i tempi dei kernel dividere per `R`; confrontare i tempi totali
+solo con carichi e numero di copie equivalenti.
+
+Nel programma originale, la riga `TIMING,host_kernel_ms,host_total_ms,gpu_event_ms` riporta il tempo
 wall-clock dei lanci e della sincronizzazione, il tempo wall-clock delle due
 copie e del calcolo, e l'intervallo tra CUDA events nello stream predefinito.
 Il totale esclude inizializzazione della matrice, allocazione, creazione degli
@@ -81,6 +140,18 @@ Per compilare ed eseguire il confronto con la CPU su tutti i dataset:
 bash Benchmark/run_comparison.sh
 ```
 
+Per eseguire lo stesso confronto numerico e temporale con la versione stream:
+
+```bash
+bash Benchmark/run_comparison_streams.sh results/comparison_streams 3
+```
+
+Il confronto usa un warm-up per variante, riparte dagli stessi dati a ogni
+ripetizione e confronta l'intera matrice con la CPU. `raw.csv` contiene i
+singoli risultati e `summary.csv` le mediane e lo stato `PASS`/`FAIL`. Per gli
+stream, il tempo dei kernel misurato dall'host include anche la creazione e la
+distruzione degli stream e degli eventi di sincronizzazione.
+
 I dettagli del metodo, della correttezza e le tabelle da compilare sono nel
 [resoconto](RESOCONTO_CUDA.md).
 
@@ -90,9 +161,22 @@ Su Jetson con `nvprof` e `tegrastats`, per raccogliere tempi e report:
 bash Benchmark/cuda_bench.sh results/prova 5
 ```
 
+Per profilare invece la versione con stream, mantenendo gli stessi dataset,
+configurazioni e formato dei risultati:
+
+```bash
+USE_SUDO=0 bash Benchmark/cuda_bench_streams.sh results/prova_streams 5
+```
+
+`environment.txt` identifica l'implementazione utilizzata. Questa misura
+non verifica l'intera matrice: usare anche `run_comparison_streams.sh` per la
+correttezza. Con kernel concorrenti, `nvprof_kernel_ms` è la somma delle
+durate dei kernel rilevate dal profiler e può superare il tempo trascorso;
+per l'intervallo complessivo usare `gpu_event_ms` o `host_kernel_ms`.
+
 Lo script prova ogni variante 1D con 128, 256, 512 e 1024 thread per blocco,
-su tutti e cinque i dataset. Le ripetizioni predefinite sono cinque, oppure
-tre per N >= 2000. Il ciclo delle tile 2D rimane disabilitato nello script.
+e le tile 2D 16x16, 32x8, 32x16, 32x32 e 64x16, su tutti e cinque i dataset.
+Le ripetizioni predefinite sono cinque, oppure tre per N >= 2000.
 Per ogni ripetizione vengono eseguiti **due processi distinti**: uno senza
 profiler, per i tempi e la telemetria, e uno con `nvprof`, per le attività GPU.
 In questo modo il profiler non altera le misure host e CUDA events riportate
