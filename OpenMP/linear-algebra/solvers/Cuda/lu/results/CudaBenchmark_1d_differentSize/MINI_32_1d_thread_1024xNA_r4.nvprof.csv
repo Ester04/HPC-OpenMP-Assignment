@@ -1,0 +1,28 @@
+==24075== NVPROF is profiling process 24075, command: /home/student/Desktop/Assignment2/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_1d_differentSize/lu_variants 32 1d_thread 1024
+==24075== Warning: Unified Memory Profiling is not supported on the underlying platform. System requirements for unified memory can be found at: http://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#um-requirements
+==24075== Profiling application: /home/student/Desktop/Assignment2/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/results/CudaBenchmark_1d_differentSize/lu_variants 32 1d_thread 1024
+==24075== Profiling result:
+"Type","Time(%)","Time","Calls","Avg","Min","Max","Name"
+,%,ms,,ms,ms,ms,
+"GPU activities",75.349298,0.179476,31,0.005789,0.001460,0.011616,"update_one_thread_per_row(double*, double const *, int, int)"
+"GPU activities",23.319003,0.055544,31,0.001791,0.001664,0.004482,"normalize_row(double*, int, int)"
+"GPU activities",0.698596,0.001664,1,0.001664,0.001664,0.001664,"[CUDA memcpy HtoD]"
+"GPU activities",0.633103,0.001508,1,0.001508,0.001508,0.001508,"[CUDA memcpy DtoH]"
+"API calls",99.068867,319.226030,1,319.226030,319.226030,319.226030,"cudaMalloc"
+"API calls",0.735551,2.370139,62,0.038228,0.034480,0.076407,"cudaLaunchKernel"
+"API calls",0.047457,0.152919,2,0.076459,0.070053,0.082866,"cudaMemcpy"
+"API calls",0.046600,0.150159,1,0.150159,0.150159,0.150159,"cudaFree"
+"API calls",0.034655,0.111669,97,0.001151,0.000677,0.023177,"cuDeviceGetAttribute"
+"API calls",0.016842,0.054269,62,0.000875,0.000729,0.001041,"cudaGetLastError"
+"API calls",0.013982,0.045053,2,0.022526,0.022136,0.022917,"cudaEventRecord"
+"API calls",0.011266,0.036302,1,0.036302,0.036302,0.036302,"cudaGetDeviceProperties"
+"API calls",0.008211,0.026459,1,0.026459,0.026459,0.026459,"cudaDeviceSynchronize"
+"API calls",0.004154,0.013386,2,0.006693,0.004427,0.008959,"cudaEventCreate"
+"API calls",0.002893,0.009323,1,0.009323,0.009323,0.009323,"cuDeviceTotalMem"
+"API calls",0.002279,0.007344,2,0.003672,0.002448,0.004896,"cudaEventDestroy"
+"API calls",0.002101,0.006770,3,0.002256,0.001354,0.003333,"cuDeviceGetCount"
+"API calls",0.001746,0.005625,1,0.005625,0.005625,0.005625,"cudaEventElapsedTime"
+"API calls",0.001422,0.004583,1,0.004583,0.004583,0.004583,"cudaGetDevice"
+"API calls",0.000986,0.003178,2,0.001589,0.001146,0.002032,"cuDeviceGet"
+"API calls",0.000663,0.002135,1,0.002135,0.002135,0.002135,"cuDeviceGetName"
+"API calls",0.000323,0.001042,1,0.001042,0.001042,0.001042,"cuDeviceGetUuid"

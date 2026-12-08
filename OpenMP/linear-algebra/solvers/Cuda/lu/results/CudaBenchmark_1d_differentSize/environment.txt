@@ -1,0 +1,18 @@
+mar  8 dic 2026, 16.32.21, CET
+Linux nano4 4.9.337-tegra #1 SMP PREEMPT Mon Nov 4 23:41:41 PST 2024 aarch64 aarch64 aarch64 GNU/Linux
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2021 NVIDIA Corporation
+Built on Sun_Feb_28_22:34:44_PST_2021
+Cuda compilation tools, release 10.2, V10.2.300
+Build cuda_10.2_r440.TC440_70.29663091_0
+nvprof: NVIDIA (R) Cuda command line profiler
+Copyright (c) 2012 - 2020 NVIDIA Corporation
+Release version 10.2.300 (21)
+Implementazione: original (/home/student/Desktop/Assignment2/HPC-OpenMP-Assignment/OpenMP/linear-algebra/solvers/Cuda/lu/lu_variants.cu)
+CUDA_ARCH: default nvcc
+nvprof via sudo: 1
+Ripetizioni: 5
+Blocchi 1D: 128, 256, 512, 1024
+Blocchi 2D: 16x16, 32x8, 32x16, 32x32, 64x16
+Sweep 2D: abilitata
+Telemetria: 0; intervallo: 100 ms
